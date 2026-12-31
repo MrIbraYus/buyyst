@@ -1,0 +1,42 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Brand palette (source: Brand Identity/03) */
+:root {
+  --forest: #013c19; --lime: #aaf104; --tangerine: #ff914d; --ice: #a8d8ff; --lace: #f5efdf;
+
+  --background: #fbfaf6; --surface: #ffffff; --muted: #f1efe7; --foreground: #0d1f13; --muted-foreground: #4d5a50;
+  --border: #e2dfd3; --primary: #013c19; --primary-foreground: #ffffff; --accent: #aaf104; --accent-foreground: #013c19;
+  --danger: #b3261e; --ring: #013c19;
+}
+.dark {
+  --background: #07140c; --surface: #0e2015; --muted: #142a1c; --foreground: #f5efdf; --muted-foreground: #b4bfb4;
+  --border: #23402d; --primary: #aaf104; --primary-foreground: #013c19; --accent: #aaf104; --accent-foreground: #013c19;
+  --danger: #ffb4ab; --ring: #aaf104;
+}
+
+@theme inline {
+  --color-forest: var(--forest); --color-lime: var(--lime); --color-tangerine: var(--tangerine);
+  --color-ice: var(--ice); --color-lace: var(--lace);
+  --color-background: var(--background); --color-surface: var(--surface); --color-muted: var(--muted);
+  --color-foreground: var(--foreground); --color-muted-foreground: var(--muted-foreground); --color-border: var(--border);
+  --color-primary: var(--primary); --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent); --color-accent-foreground: var(--accent-foreground);
+  --color-danger: var(--danger); --color-ring: var(--ring);
+  --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-heading), ui-sans-serif, system-ui, sans-serif;
+  --radius-card: 1.25rem; --radius-control: 0.875rem;
+  --ease-brand: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  * { border-color: var(--border); }
+  body { background: var(--background); color: var(--foreground); }
+  h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.02em; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
