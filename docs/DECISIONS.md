@@ -33,3 +33,5 @@ One delivery charge per order from `lib/delivery.ts`, shown at checkout and reca
 - Delivery times are shown only where an area has one recorded; none are made up. Pickup points are shown to customers (owner, 2027-01-01).
 - Choosing a region's "Other area" requires the area's name; it is checked at checkout and shown on the order.
 - An address is recipient, region, area (from the delivery list) and house or street (owner, 2027-01-01). Checkout uses that area.
+- Super Admin sees every account under Users and sets its role; nobody changes their own.
+- The home page reshuffles its products every three hours (owner, 2027-01-01). New arrivals come from the newest sixty.
