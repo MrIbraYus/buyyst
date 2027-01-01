@@ -1,0 +1,144 @@
+"use client";
+import Link from "next/link";
+import { useState, useTransition } from "react";
+import { EmptyState } from "@/components/storefront/empty-state";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { readyText, subtotalOf, useQuote } from "@/features/cart/view";
+import { cedis } from "@/lib/format";
+import { pay, payAgain, type PayResult } from "./actions";
+
+type Address = { id: string; recipient_name: string; street: string; city: string; region: string; is_default: boolean };
+type Zone = { id: string; name: string; region: string; fee_minor: number | null; estimated_period: string | null };
+type Pickup = { id: string; name: string; address: string; opening_hours: string; contact_phone: string; instructions: string };
+
+const option = "flex cursor-pointer gap-3 rounded-control border border-input p-4 has-checked:border-primary has-checked:bg-muted";
+
+function Step({ title, children }: { title: string; children: React.ReactNode }) {
+  return <section className="mt-6"><h2 className="mb-3 text-lg font-bold">{title}</h2>{children}</section>;
+}
+
+export function CheckoutForm({ addresses, zones, pickups, preferredPickup, ready, open }: {
+  addresses: Address[]; zones: Zone[]; pickups: Pickup[]; preferredPickup: string | null; ready: boolean; open: boolean;
+}) {
+  const { items, lines, failed, retry } = useQuote();
+  const [checkoutId] = useState(() => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : ""));
+  const [method, setMethod] = useState<"delivery" | "pickup">("delivery");
+  const [addressId, setAddressId] = useState(addresses.find((a) => a.is_default)?.id ?? addresses[0]?.id ?? "");
+  const [zoneId, setZoneId] = useState("");
+  const [pickupId, setPickupId] = useState(pickups.find((p) => p.id === preferredPickup)?.id ?? pickups[0]?.id ?? "");
+  const [message, setMessage] = useState<string>();
+  const [pending, start] = useTransition();
+
+  if (failed) return <EmptyState title="We could not load your cart"><Button onClick={retry} className="mt-3">Try again</Button></EmptyState>;
+  if (items && !items.length) return <EmptyState title="Your cart is empty"><Link href="/shop" className="font-semibold underline">Browse the shop</Link></EmptyState>;
+  if (!items || !lines) return <Skeleton className="mt-6 h-64" />;
+
+  const address = addresses.find((a) => a.id === addressId);
+  const areas = zones.filter((z) => z.region === address?.region);
+  const zone = areas.find((z) => z.id === zoneId) ?? (areas.length === 1 ? areas[0] : undefined);
+  const subtotal = subtotalOf(lines);
+  const fee = method === "pickup" ? 0 : zone ? zone.fee_minor : null;
+  const feeText = method === "pickup" ? "No delivery fee" : fee !== null ? cedis(fee) : areas.length && !zone ? "Choose your area" : "Arranged with you";
+
+  const missing = lines.some((l) => l.problem) ? "Some items in your cart need attention."
+    : !ready ? "Add your name and phone number above."
+    : method === "delivery" && !address ? "Add a delivery address."
+    : method === "delivery" && areas.length && !zone ? "Choose your delivery area."
+    : method === "pickup" && !pickupId ? "Choose a pickup point." : null;
+
+  const submit = () => start(async () => {
+    setMessage(undefined);
+    const result = await pay({
+      checkout_id: checkoutId, items, method,
+      address_id: method === "delivery" ? addressId : null, zone_id: method === "delivery" ? zone?.id ?? null : null, pickup_id: method === "pickup" ? pickupId : null,
+    });
+    if ("url" in result) window.location.assign(result.url);
+    else setMessage(result.message);
+  });
+
+  return (
+    <>
+      <Step title="Delivery or pickup">
+        <div className="grid grid-cols-2 gap-3">
+          {(["delivery", "pickup"] as const).map((m) => (
+            <label key={m} className={option}><input type="radio" name="method" checked={method === m} onChange={() => setMethod(m)} className="accent-primary" /><span className="font-semibold">{m === "delivery" ? "Delivery" : "Pickup"}</span></label>
+          ))}
+        </div>
+      </Step>
+
+      {method === "delivery" ? (
+        <Step title="Delivery address">
+          <div className="space-y-2">
+            {addresses.map((a) => (
+              <label key={a.id} className={option}>
+                <input type="radio" name="address" checked={a.id === addressId} onChange={() => { setAddressId(a.id); setZoneId(""); }} className="accent-primary" />
+                <span><span className="block font-semibold">{a.recipient_name}</span><span className="text-sm">{a.street}, {a.city}, {a.region}</span></span>
+              </label>
+            ))}
+          </div>
+          <Button asChild variant="outline" className="mt-3"><Link href="/account/addresses/new?next=/checkout">Add a new address</Link></Button>
+          {areas.length > 1 && (
+            <label className="mt-4 grid gap-1.5 text-sm font-semibold">Delivery area
+              <select value={zoneId} onChange={(e) => setZoneId(e.target.value)} className="h-12 rounded-control border border-input bg-surface px-3 text-base font-normal">
+                <option value="">Choose your area</option>
+                {areas.map((z) => <option key={z.id} value={z.id}>{z.name}{z.fee_minor !== null && ` — ${cedis(z.fee_minor)}`}</option>)}
+              </select>
+            </label>
+          )}
+          {zone?.estimated_period && <p className="mt-2 text-sm text-muted-foreground">Estimated delivery: {zone.estimated_period}, after your order is ready.</p>}
+          {address && fee === null && !(areas.length && !zone) && <p className="mt-3 rounded-control bg-tangerine/20 p-3 text-sm">The delivery fee for this address is not included in this payment. We will call you to agree it before delivering.</p>}
+        </Step>
+      ) : (
+        <Step title="Pickup point">
+          {!pickups.length && <p className="text-muted-foreground">No pickup points are listed yet. Choose delivery.</p>}
+          <div className="space-y-2">
+            {pickups.map((p) => (
+              <label key={p.id} className={option}>
+                <input type="radio" name="pickup" checked={p.id === pickupId} onChange={() => setPickupId(p.id)} className="accent-primary" />
+                <span className="text-sm"><span className="block text-base font-semibold">{p.name}</span>{p.address}<br />{p.opening_hours} · {p.contact_phone}{p.instructions && <span className="block text-muted-foreground">{p.instructions}</span>}</span>
+              </label>
+            ))}
+          </div>
+        </Step>
+      )}
+
+      <Step title="Order summary">
+        <div className="rounded-card border bg-surface p-5">
+          <ul className="space-y-2 text-sm">
+            {lines.map((l) => (
+              <li key={l.variantId} className="flex justify-between gap-3">
+                <span>{l.quantity} × {l.name}{l.option && ` (${l.option})`}{l.preorder && <span className="block text-muted-foreground">Pre-order. {readyText(l.ready)}</span>}{l.problem && <span className="block text-destructive">{l.problem}</span>}</span>
+                <span className="shrink-0">{cedis(l.price * l.quantity)}</span>
+              </li>
+            ))}
+          </ul>
+          <dl className="mt-4 space-y-1 border-t pt-4">
+            <div className="flex justify-between text-sm"><dt>Subtotal</dt><dd>{cedis(subtotal)}</dd></div>
+            <div className="flex justify-between text-sm"><dt>Delivery</dt><dd>{feeText}</dd></div>
+            <div className="flex justify-between font-display text-lg font-bold"><dt>Pay now</dt><dd>{cedis(subtotal + (fee ?? 0))}</dd></div>
+          </dl>
+          {(message || missing) && <p role="alert" className="mt-3 text-sm text-destructive">{message ?? missing}</p>}
+          <Button size="lg" className="mt-4 w-full" disabled={pending || !!missing || !open || !checkoutId} onClick={submit}>{pending ? "Please wait…" : "Pay with Mobile Money or card"}</Button>
+          <p className="mt-2 text-center text-xs text-muted-foreground">{open ? "You will pay securely on Paystack. Buyyst never sees your card or PIN." : "Online payment is not open yet."}</p>
+        </div>
+      </Step>
+    </>
+  );
+}
+
+export function PayAgain({ orderId }: { orderId: string }) {
+  const [message, setMessage] = useState<string>();
+  const [pending, start] = useTransition();
+  return (
+    <>
+      <Button size="lg" className="w-full" disabled={pending} onClick={() => start(async () => {
+        const result: PayResult | undefined = await payAgain(orderId);
+        if (!result) return;
+        if ("url" in result) window.location.assign(result.url);
+        else setMessage(result.message);
+      })}>{pending ? "Please wait…" : "Pay now"}</Button>
+      {message && <p role="alert" className="mt-2 text-sm text-destructive">{message}</p>}
+    </>
+  );
+}

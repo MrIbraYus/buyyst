@@ -1,11 +1,12 @@
 "use client";
+import { Button } from "@/components/ui/button";
 
-export default function DashboardError({ reset }: { reset: () => void }) {
+export default function AdminError({ reset }: { reset: () => void }) {
   return (
-    <div role="alert" className="grid justify-items-start gap-3">
-      <h1 className="text-2xl font-bold">Something went wrong</h1>
-      <p>This page could not be loaded. Nothing was changed by loading it.</p>
-      <button type="button" onClick={reset} className="min-h-11 rounded-control border bg-surface px-4 font-semibold">Try again</button>
+    <div role="alert" className="rounded-card border bg-surface p-6 text-center">
+      <h1 className="text-xl font-bold text-heading">This page could not be loaded</h1>
+      <p className="mt-2 mb-4 text-muted-foreground">Nothing was changed. Check your connection and try again.</p>
+      <Button onClick={reset}>Try again</Button>
     </div>
   );
 }

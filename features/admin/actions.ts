@@ -2,202 +2,239 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { requirePermission } from "@/lib/security/guard";
-import { applyFilters, parseListParams } from "./query";
-import { parseCsv, parseFields, slugify, toMinor } from "./parse";
-import { bulkActions, RESOURCES } from "./resources";
+import type { Result } from "@/features/auth/result";
+import { forgetCatalogue } from "@/features/catalogue/queries";
+import * as orders from "@/features/orders/service";
+import { requirePermission } from "@/lib/auth";
+import { destroyImage, ownImage, uploadTicket, type UploadTicket } from "@/lib/cloudinary";
+import { docId } from "@/lib/ids";
+import type { Permission } from "@/lib/roles";
+import { ENUMS } from "@/lib/types";
+import * as catalogue from "./catalogue";
+import { bannerSchema, categorySchema, contactSchema, newProductSchema, pickupSchema, productSchema, variantSchema, zoneSchema } from "./schemas";
 
-export type State = { message?: string; done?: boolean };
-type DbError = { code?: string; message: string };
-
-const explain = (e: DbError) =>
-  e.code === "23505" ? "That value is already used." :
-  e.code === "23503" ? "Other records still depend on this, so it cannot be removed." :
-  e.code === "23514" ? "A value breaks a rule (check prices, dates and limits)." :
-  e.code === "42501" ? "You do not have permission to do that." :
-  e.code === "P0001" ? `${e.message.charAt(0).toUpperCase()}${e.message.slice(1)}.` : `Could not save: ${e.message}`;
-
-function resolve(key: unknown) {
-  const resource = RESOURCES[String(key)];
-  if (!resource) throw new Error("Unknown resource");
-  return resource;
-}
-
-export async function saveRecord(_: State, form: FormData): Promise<State> {
-  const key = String(form.get("_resource"));
-  const resource = resolve(key);
-  const id = String(form.get("_id") ?? "");
-  const base = `/${resource.area}/${key}`;
-  const { supabase } = await requirePermission(resource.permission, base);
-  if (!resource.fields || (!id && !resource.create)) return { message: "This cannot be edited here." };
-  const { row, errors } = parseFields(resource.fields, form, !id);
-  if (errors.length) return { message: errors.join(". ") };
-  const column = resource.idColumn ?? "id";
-  const query = id ? supabase.from(resource.table).update(row).eq(column, id) : supabase.from(resource.table).insert(row);
-  const { data, error } = await query.select(column).maybeSingle();
-  if (error) return { message: explain(error) };
-  if (!data) return { message: "Nothing was changed. You may not have permission." };
+/** Shows a staff change straight away. */
+function fresh() {
+  forgetCatalogue();
   revalidatePath("/", "layout");
-  if (!id) redirect(`${base}/${encodeURIComponent((data as unknown as Record<string, string>)[column])}`);
-  return { message: "Saved." };
 }
 
-export async function deleteRecord(_: State, form: FormData): Promise<State> {
-  const key = String(form.get("_resource"));
-  const resource = resolve(key);
-  const base = `/${resource.area}/${key}`;
-  const { supabase } = await requirePermission(resource.permission, base);
-  if (!resource.remove) return { message: "These records cannot be deleted." };
-  if (form.get("confirm") !== "on") return { message: "Tick the box to confirm." };
-  const { error } = await supabase.from(resource.table).delete().eq(resource.idColumn ?? "id", String(form.get("_id")));
-  if (error) return { message: explain(error) };
-  revalidatePath("/", "layout");
-  redirect(base);
-}
+const invalid: Result = { ok: false, message: "Check what you entered and try again." };
+const sentence = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
 
-export async function adjustStock(_: State, form: FormData): Promise<State> {
-  const { supabase } = await requirePermission("inventory.manage", "/admin/inventory");
-  const parsed = z.object({ variant: z.uuid(), delta: z.coerce.number().int().min(-100000).max(100000), reason: z.string().trim().min(1).max(200) })
-    .safeParse(Object.fromEntries(form));
-  if (!parsed.success || !parsed.data.delta) return { message: "Choose a variant, a non-zero whole number and a reason." };
-  const { variant, delta, reason } = parsed.data;
-  const { error } = await supabase.rpc("adjust_stock", { p_variant: variant, p_delta: delta, p_reason: reason });
-  if (error) return { message: error.code === "23514" ? "That would take stock below zero or below what is reserved." : explain(error) };
-  revalidatePath("/admin/inventory");
-  return { message: "Stock updated." };
-}
-
-export async function replyAsStaff(_: State, form: FormData): Promise<State> {
-  const { supabase, user } = await requirePermission("support.manage", "/admin/support");
-  const parsed = z.object({ ticket_id: z.uuid(), body: z.string().trim().min(1).max(5000) }).safeParse(Object.fromEntries([...form].filter(([k]) => !k.startsWith("$"))));
-  if (!parsed.success) return { message: "Write a reply first." };
-  const { error } = await supabase.from("support_messages").insert({ ...parsed.data, author: user.id });
-  revalidatePath(`/admin/support/${parsed.data.ticket_id}`);
-  return { message: error ? explain(error) : "Sent." };
-}
-
-export async function importProducts(_: State, form: FormData): Promise<State> {
-  const { supabase } = await requirePermission("catalogue.manage", "/admin/products/import");
-  const file = form.get("file");
-  if (!(file instanceof File) || !file.size) return { message: "Choose a CSV file." };
-  if (file.size > 500_000) return { message: "Use a file under 500 KB." };
-  const [header = [], ...rows] = parseCsv(await file.text());
-  const at = (name: string) => header.findIndex((h) => h.trim().toLowerCase() === name);
-  if (at("title") < 0 || at("sku") < 0 || at("price") < 0) return { message: "The first line must include title, sku and price." };
-  if (rows.length > 200) return { message: "Import at most 200 rows at a time." };
-  const problems: string[] = [];
-  let made = 0;
-  for (const [index, row] of rows.entries()) {
-    const get = (name: string) => (at(name) < 0 ? "" : (row[at(name)] ?? "").trim());
-    const title = get("title"), sku = get("sku"), price = toMinor(get("price"));
-    if (!title || !sku || price === null) { problems.push(`Line ${index + 2}: needs a title, sku and price`); continue; }
-    const product = await supabase.from("products").insert({ title, slug: slugify(`${title}-${sku}`), description: get("description"), status: "draft" }).select("id").single();
-    if (product.error) { problems.push(`Line ${index + 2}: ${explain(product.error)}`); continue; }
-    const variant = await supabase.from("product_variants").insert({ product_id: product.data.id, sku, price_minor: price, availability: "out_of_stock" });
-    if (variant.error) {
-      await supabase.from("products").delete().eq("id", product.data.id);
-      problems.push(`Line ${index + 2}: ${explain(variant.error)}`);
-      continue;
-    }
-    made++;
+/** Runs a change and turns a refusal into words for the screen. */
+async function attempt(work: () => Promise<string>): Promise<Result> {
+  try {
+    const message = await work();
+    fresh();
+    return { ok: true, message };
+  } catch (error) {
+    if (error instanceof orders.Refusal) return { ok: false, message: sentence(error.message) };
+    console.error("Staff action failed", error);
+    return { ok: false, message: "That could not be saved. Please try again." };
   }
-  revalidatePath("/admin/products");
-  return { message: `${made} draft products created. ${problems.slice(0, 10).join(". ")}` };
 }
 
-export async function setRolePermissions(_: State, form: FormData): Promise<State> {
-  const roleId = z.uuid().parse(form.get("role_id"));
-  const chosen = z.array(z.string().max(60)).max(100).parse(form.getAll("permission"));
-  const { supabase } = await requirePermission("roles.manage", "/super-admin/roles");
-  const role = await supabase.from("roles").select("key").eq("id", roleId).maybeSingle();
-  if (!role.data || role.data.key === "super_admin") return { message: "The Super Admin role cannot be changed." };
-  const current = await supabase.from("role_permissions").select("permission_key").eq("role_id", roleId);
-  if (current.error) return { message: explain(current.error) };
-  const had = current.data.map((r) => r.permission_key as string);
-  const add = chosen.filter((p) => !had.includes(p)), drop = had.filter((p) => !chosen.includes(p));
-  if (add.length) {
-    const { error } = await supabase.from("role_permissions").insert(add.map((permission_key) => ({ role_id: roleId, permission_key })));
-    if (error) return { message: explain(error) };
+const firstError = (error: z.ZodError): Result => ({ ok: false, message: error.issues[0]?.message ?? invalid.message });
+
+const staff = (permission: Permission, page: string) => requirePermission(permission, page);
+const fields = (form: FormData) => Object.fromEntries(form) as Record<string, string>;
+
+// ------------------------------------------------------------- orders and pre-orders
+
+export async function updateItems(orderId: string, _: Result | undefined, form: FormData): Promise<Result> {
+  const { db, user } = await staff("orders.manage", "/admin/orders");
+  const parsed = z.object({ order: docId, items: z.array(docId).min(1), status: z.enum(ENUMS.fulfilment_status), message: z.string().max(500) })
+    .safeParse({ order: orderId, items: form.getAll("item"), status: form.get("status"), message: form.get("message") });
+  if (!parsed.success) return { ok: false, message: "Tick at least one item." };
+  const { order, items, status, message } = parsed.data;
+  return attempt(async () => { await orders.setItemStatus(db, user.id, order, items, status, message); return "Updated. The customer has been notified."; });
+}
+
+export async function addNote(orderId: string, _: Result | undefined, form: FormData): Promise<Result> {
+  const { db, user } = await staff("orders.manage", "/admin/orders");
+  const parsed = z.object({ order: docId, body: z.string().trim().min(1).max(2000) }).safeParse({ order: orderId, body: form.get("body") });
+  if (!parsed.success) return { ok: false, message: "Write a note first." };
+  return attempt(async () => {
+    const ref = db.collection("orders").doc(parsed.data.order);
+    await db.runTransaction(async (tx) => {
+      const notes = (await tx.get(ref)).data()?.order_notes;
+      if (!notes) throw new orders.Refusal("order not found");
+      tx.update(ref, { order_notes: [...notes, { id: String(notes.length + 1), body: parsed.data.body, author_id: user.id, created_at: new Date().toISOString() }] });
+    });
+    return "Note added.";
+  });
+}
+
+export async function recordRefund(orderId: string, _: Result | undefined, form: FormData): Promise<Result> {
+  const { db, user } = await staff("orders.manage", "/admin/orders");
+  const amount = Math.round(Number(form.get("amount")) * 100);
+  if (!docId.safeParse(orderId).success || !(amount > 0)) return { ok: false, message: "Enter the amount you refunded." };
+  return attempt(async () => { await orders.recordRefund(db, user.id, orderId, amount); return "Refund recorded."; });
+}
+
+export async function receiveStock(variantId: string, _: Result | undefined, form: FormData): Promise<Result> {
+  const { db, user } = await staff("preorders.manage", "/admin/preorders");
+  const parsed = z.object({ variant: docId, quantity: z.coerce.number().int().min(1).max(100000) }).safeParse({ variant: variantId, quantity: form.get("quantity") });
+  if (!parsed.success) return invalid;
+  return attempt(async () => {
+    const filled = await orders.receiveStock(db, user.id, parsed.data.variant, parsed.data.quantity);
+    return `Recorded. ${filled} waiting ${filled === 1 ? "item was" : "items were"} filled.`;
+  });
+}
+
+export async function setPreorderDate(productId: string, _: Result | undefined, form: FormData): Promise<Result> {
+  const { db, user } = await staff("preorders.manage", "/admin/preorders");
+  const parsed = z.object({ product: docId, from: z.iso.date(), to: z.union([z.iso.date(), z.literal("")]) })
+    .safeParse({ product: productId, from: form.get("from"), to: form.get("to") });
+  if (!parsed.success) return { ok: false, message: "Choose the expected date." };
+  const { product, from, to } = parsed.data;
+  return attempt(async () => {
+    const told = await orders.setPreorderDate(db, user.id, product, from, to);
+    return `Saved. ${told} waiting ${told === 1 ? "customer item" : "customer items"} told.`;
+  });
+}
+
+// ------------------------------------------------------------- delivery, pickup and contact details
+
+async function savePlace(collection: "pickup_locations" | "delivery_zones", schema: typeof pickupSchema | typeof zoneSchema, id: string | null, values: unknown): Promise<Result> {
+  const { db, user } = await staff("settings.manage", "/admin/delivery");
+  const parsed = schema.safeParse(values);
+  if (!parsed.success || (id && !docId.safeParse(id).success)) return invalid;
+  const data = { ...parsed.data, updated_at: new Date().toISOString() };
+  if ("region" in data) {
+    const same = await db.collection(collection).where("region", "==", data.region).get();
+    if (same.docs.some((d) => d.id !== id && String(d.data().name).toLowerCase() === data.name.toLowerCase())) return { ok: false, message: "That area is already listed for this region." };
   }
-  if (drop.length) {
-    const { error } = await supabase.from("role_permissions").delete().eq("role_id", roleId).in("permission_key", drop);
-    if (error) return { message: explain(error) };
-  }
-  revalidatePath(`/super-admin/roles/${roleId}`);
-  return { message: "Permissions saved." };
+  const ref = id ? db.collection(collection).doc(id) : db.collection(collection).doc();
+  await (id ? ref.update(data) : ref.set(data));
+  await orders.audit(db, user.id, `${collection}.save`, collection, ref.id, { name: data.name });
+  fresh();
+  redirect("/admin/delivery");
 }
 
-export async function grantRole(_: State, form: FormData): Promise<State> {
-  const { supabase, user } = await requirePermission("roles.manage", "/super-admin/staff");
-  const email = z.email().safeParse(String(form.get("email") ?? "").trim().toLowerCase());
-  const roleId = z.uuid().safeParse(form.get("role_id"));
-  if (!email.success || !roleId.success) return { message: "Enter an email and choose a role." };
-  const person = await supabase.from("profiles").select("id").eq("email", email.data).maybeSingle();
-  if (!person.data) return { message: "No account has that email. Ask them to register first." };
-  const { error } = await supabase.from("user_roles").insert({ user_id: person.data.id, role_id: roleId.data, granted_by: user.id });
-  revalidatePath("/super-admin/staff");
-  return { message: error ? explain(error) : "Role granted." };
+export async function savePickup(id: string | null, values: unknown) {
+  return savePlace("pickup_locations", pickupSchema, id, values);
 }
 
-export async function revokeRole(_: State, form: FormData): Promise<State> {
-  const { supabase } = await requirePermission("roles.manage", "/super-admin/staff");
-  if (form.get("confirm") !== "on") return { message: "Tick the box to confirm." };
-  const { error } = await supabase.from("user_roles").delete().eq("user_id", z.uuid().parse(form.get("user_id"))).eq("role_id", z.uuid().parse(form.get("role_id")));
-  revalidatePath("/super-admin/staff");
-  return { message: error ? (error.message.includes("last active") ? "The last Super Admin cannot be removed." : explain(error)) : "Role removed." };
+export async function saveZone(id: string | null, values: unknown) {
+  return savePlace("delivery_zones", zoneSchema, id, values);
 }
 
-export async function setUserStatus(_: State, form: FormData): Promise<State> {
-  const { supabase } = await requirePermission("roles.manage", "/super-admin/users");
-  const parsed = z.object({ user_id: z.uuid(), status: z.enum(["active", "suspended"]) }).safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { message: "Invalid request." };
-  const { error } = await supabase.rpc("set_user_status", { p_user: parsed.data.user_id, p_status: parsed.data.status });
-  revalidatePath("/super-admin/users");
-  return { message: error ? error.message : "Updated." };
+export async function saveContact(values: unknown): Promise<Result> {
+  const { db, user } = await staff("settings.manage", "/admin/delivery");
+  const parsed = contactSchema.safeParse(values);
+  if (!parsed.success) return invalid;
+  return attempt(async () => {
+    await db.collection("settings").doc("contact").set(parsed.data);
+    await orders.audit(db, user.id, "settings.contact", "settings", "contact");
+    return "Saved.";
+  });
 }
 
-export async function bulkRecords(_: State, form: FormData): Promise<State> {
-  const key = String(form.get("_resource"));
-  const resource = resolve(key);
-  const base = `/${resource.area}/${key}`;
-  const { supabase } = await requirePermission(resource.permission, base);
-  const action = String(form.get("_action"));
-  if (!bulkActions(resource).some((b) => b.value === action)) return { message: "Choose an action." };
-  if (form.get("_confirm") !== "on") return { message: "Tick the box to confirm." };
-  const column = resource.idColumn ?? "id";
-  let ids = form.getAll("id").map(String);
-  if (form.get("_scope") === "all") {
-    const params = parseListParams(resource, Object.fromEntries(new URLSearchParams(String(form.get("_search")))));
-    const { data, error } = await applyFilters(supabase.from(resource.listTable ?? resource.table).select(column), resource, params).limit(501);
-    if (error) return { message: explain(error) };
-    ids = (data as unknown as Record<string, string>[]).map((r) => r[column]);
-  }
-  if (!ids.length || ids.length > 500) return { message: "Choose between 1 and 500 records. Narrow the filters if needed." };
+// ------------------------------------------------------------- catalogue
 
-  if (resource.table === "products") {
-    const parsed = z.array(z.uuid()).safeParse(ids);
-    if (!parsed.success) return { message: "Invalid selection." };
-    const { data, error } = await supabase.rpc("bulk_product_action", { p_ids: parsed.data, p_action: action, p_value: String(form.get("_value") ?? "") || null });
-    if (error) return { message: explain(error) };
-    revalidatePath("/", "layout");
-    const result = data as { done: number; skipped: { title: string; reason: string }[] };
-    const failures = result.skipped.slice(0, 20).map((s) => `${s.title}: ${s.reason}`).join("\n");
-    return { done: true, message: `${result.done} updated, ${result.skipped.length} skipped.${failures ? `\n${failures}` : ""}` };
-  }
-
-  const [verb, field] = action.split(":");
-  const query = verb === "delete" ? supabase.from(resource.table).delete() : supabase.from(resource.table).update({ [field]: verb === "on" });
-  const { data, error } = await query.in(column, ids).select(column);
-  if (error) return { message: explain(error) };
-  revalidatePath("/", "layout");
-  return { done: true, message: `${data.length} of ${ids.length} updated.` };
+export async function createProduct(values: unknown): Promise<Result> {
+  const { db, user } = await staff("catalogue.manage", "/admin/products");
+  const parsed = newProductSchema.safeParse(values);
+  if (!parsed.success) return firstError(parsed.error);
+  if (parsed.data.images.some((i) => !ownImage(i.url))) return invalid;
+  if (parsed.data.availability === "available" && parsed.data.quantity > 0) await staff("inventory.manage", "/admin/products");
+  const result = await attempt(async () => { await catalogue.createProduct(db, user.id, parsed.data); return "Product added."; });
+  if (result.ok) redirect("/admin/products");
+  return result;
 }
 
-export async function duplicateProduct(_: State, form: FormData): Promise<State> {
-  const id = z.uuid().parse(form.get("product_id"));
-  const { supabase } = await requirePermission("catalogue.manage", "/admin/products");
-  const { data, error } = await supabase.rpc("duplicate_product", { p_id: id });
-  if (error) return { message: explain(error) };
-  revalidatePath("/admin/products");
-  redirect(`/admin/products/${data as string}`);
+export async function saveProduct(id: string, values: unknown): Promise<Result> {
+  const { db, user } = await staff("catalogue.manage", "/admin/products");
+  const parsed = productSchema.safeParse(values);
+  if (!parsed.success) return firstError(parsed.error);
+  if (!docId.safeParse(id).success) return invalid;
+  return attempt(async () => { await catalogue.saveProduct(db, user.id, id, parsed.data); return "Product saved."; });
+}
+
+export async function saveVariant(productId: string, variantId: string | null, _: Result | undefined, form: FormData): Promise<Result> {
+  const { db, user } = await staff("catalogue.manage", "/admin/products");
+  const parsed = variantSchema.safeParse(fields(form));
+  if (!parsed.success) return firstError(parsed.error);
+  return attempt(async () => { await catalogue.saveVariant(db, user.id, docId.parse(productId), variantId && docId.parse(variantId), parsed.data); return "Variant saved."; });
+}
+
+export async function adjustStock(variantId: string, _: Result | undefined, form: FormData): Promise<Result> {
+  const { db, user } = await staff("inventory.manage", "/admin/inventory");
+  const delta = Number(form.get("delta"));
+  return attempt(async () => { await orders.adjustStock(db, user.id, docId.parse(variantId), delta, String(form.get("reason") ?? "").slice(0, 200)); return "Stock updated."; });
+}
+
+export async function addImage(productId: string, url: string, publicId: string): Promise<Result> {
+  const { db } = await staff("catalogue.manage", "/admin/products");
+  if (!ownImage(url)) return invalid;
+  return attempt(async () => { await catalogue.addImage(db, docId.parse(productId), url, publicId); return "Image added."; });
+}
+
+export async function editImage(productId: string, form: FormData) {
+  const { db } = await staff("catalogue.manage", "/admin/products");
+  await catalogue.editImage(db, docId.parse(productId), docId.parse(form.get("image")), z.enum(["up", "down", "remove"]).parse(form.get("edit")));
+  fresh();
+}
+
+export async function bulkProducts(_: Result | undefined, form: FormData): Promise<Result> {
+  const { db, user } = await staff("catalogue.manage", "/admin/products");
+  const parsed = z.object({ ids: z.array(docId).min(1), action: z.enum(Object.keys(catalogue.BULK) as [catalogue.Bulk]) })
+    .safeParse({ ids: form.getAll("id"), action: form.get("action") });
+  if (!parsed.success) return { ok: false, message: "Tick some products and choose what to do." };
+  return attempt(async () => {
+    const skipped = await catalogue.bulkProducts(db, user.id, parsed.data.ids, parsed.data.action);
+    return skipped ? `Done. ${skipped} not published: choose a category for them first.` : "Done.";
+  });
+}
+
+export async function removeProduct(productId: string): Promise<Result> {
+  const { db, user } = await staff("catalogue.manage", "/admin/products");
+  return attempt(async () => {
+    const { archived, files } = await catalogue.removeProduct(db, user.id, docId.parse(productId));
+    for (const file of files) await destroyImage(file);
+    return archived ? "Removed from the shop. It has orders, so it is kept under Archived." : "Deleted.";
+  });
+}
+
+export async function saveCategory(id: string | null, _: Result | undefined, form: FormData): Promise<Result> {
+  const { db, user } = await staff("catalogue.manage", "/admin/categories");
+  const parsed = categorySchema.safeParse(fields(form));
+  if (!parsed.success) return firstError(parsed.error);
+  if ([parsed.data.icon_url, parsed.data.image_url].some((u) => u && !ownImage(u))) return invalid;
+  return attempt(async () => { await catalogue.saveCategory(db, user.id, id && docId.parse(id), parsed.data); return "Category saved."; });
+}
+
+export async function changeCategory(form: FormData) {
+  const { db, user } = await staff("catalogue.manage", "/admin/categories");
+  const id = docId.parse(form.get("id"));
+  const edit = z.enum(["up", "down", "archive", "restore"]).parse(form.get("edit"));
+  if (edit === "up" || edit === "down") await catalogue.move(db, "categories", id, edit);
+  else await catalogue.archiveCategory(db, user.id, id, edit === "archive");
+  fresh();
+}
+
+export async function saveBanner(id: string | null, _: Result | undefined, form: FormData): Promise<Result> {
+  const { db, user } = await staff("banners.manage", "/admin/banners");
+  const parsed = bannerSchema.safeParse(fields(form));
+  if (!parsed.success) return firstError(parsed.error);
+  if ([parsed.data.desktop_image_url, parsed.data.mobile_image_url].some((u) => u && !ownImage(u))) return invalid;
+  return attempt(async () => { await catalogue.saveBanner(db, user.id, id && docId.parse(id), parsed.data); return "Banner saved."; });
+}
+
+export async function changeBanner(form: FormData) {
+  const { db, user } = await staff("banners.manage", "/admin/banners");
+  const id = docId.parse(form.get("id"));
+  const edit = z.enum(["up", "down", "delete"]).parse(form.get("edit"));
+  if (edit === "delete") for (const file of await catalogue.deleteBanner(db, user.id, id)) await destroyImage(file);
+  else await catalogue.move(db, "banners", id, edit);
+  fresh();
+}
+
+const UPLOADS = { products: "catalogue.manage", categories: "catalogue.manage", banners: "banners.manage" } as const;
+
+export async function startUpload(folder: keyof typeof UPLOADS): Promise<UploadTicket | null> {
+  await staff(UPLOADS[z.enum(["products", "categories", "banners"]).parse(folder)], "/admin");
+  return uploadTicket(folder);
 }

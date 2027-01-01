@@ -1,0 +1,28 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { Card } from "@/components/ui/card";
+import { AddressForm } from "@/features/account/forms";
+import { listAddresses } from "@/features/account/queries";
+import { requireUser } from "@/lib/auth";
+import { safeNext } from "@/lib/redirect";
+
+export const metadata: Metadata = { title: "Address", robots: { index: false } };
+
+/** Adds an address at /new, or edits one of the customer's own. */
+export default async function Address({ params, searchParams }: PageProps<"/account/addresses/[id]">) {
+  const next = safeNext((await searchParams).next, "/account/addresses");
+  const { id } = await params;
+  const { db, user, profile } = await requireUser(`/account/addresses/${encodeURIComponent(id)}`);
+  const isNew = id === "new";
+  const found = isNew ? null : (await listAddresses(db, user.id)).find((a) => a.id === id);
+  if (!isNew && !found) notFound();
+  return (
+    <>
+      <h1 className="mb-5 text-2xl font-bold text-heading">{isNew ? "Add an address" : "Edit address"}</h1>
+      <Card>
+        <AddressForm next={next} id={found?.id ?? null} values={{ recipient_name: found?.recipient_name ?? profile.full_name, region: found?.region ?? "", city: found?.city ?? "",
+          street: found?.street ?? "", ghana_post_gps: found?.ghana_post_gps ?? "", landmark: found?.landmark ?? "", instructions: found?.instructions ?? "", is_default: found?.is_default ?? false }} />
+      </Card>
+    </>
+  );
+}

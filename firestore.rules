@@ -1,0 +1,7 @@
+rules_version = '2';
+// All reading and writing goes through the server, which checks who is asking. Nothing is open to browsers.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} { allow read, write: if false; }
+  }
+}

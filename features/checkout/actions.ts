@@ -1,46 +1,52 @@
 "use server";
 import { redirect } from "next/navigation";
+import { customerOrder } from "@/features/orders/queries";
+import { placeOrder, Refusal, retryPayment, type PaymentRequest } from "@/features/orders/service";
+import { requireUser } from "@/lib/auth";
 import { siteUrl } from "@/lib/env";
-import { initialiseTransaction } from "@/lib/payments/paystack";
-import { requireUser } from "@/lib/security/guard";
-import { paymentsOpen } from "./payments";
-import { checkoutSchema, itemsSchema } from "./schema";
+import { docId } from "@/lib/ids";
+import { initialiseTransaction } from "@/lib/paystack";
+import { paymentsOpen, settle } from "./payments";
+import { checkoutSchema, type CheckoutInput } from "./schema";
 
-export type CheckoutState = { message?: string };
+/** Either an address to send the customer to, or why not. */
+export type PayResult = { url: string } | { message: string };
 
-export async function checkout(_: CheckoutState, form: FormData): Promise<CheckoutState> {
-  const { supabase, user } = await requireUser("/checkout");
-  const parsed = checkoutSchema.safeParse(Object.fromEntries([...form].filter(([k]) => !k.startsWith("$"))));
-  if (!parsed.success) return { message: parsed.error.issues.map((i) => `${String(i.path[0]).replaceAll("_", " ")} ${i.message}`).join(". ") };
-  let items;
-  try {
-    items = itemsSchema.parse(JSON.parse(String(form.get("items"))));
-  } catch {
-    return { message: "Your cart could not be read. Reload the page." };
-  }
-  const v = parsed.data;
+const CLOSED: PayResult = { message: "Online payment is not open yet. Message us on WhatsApp to order." };
 
-  // Keep the customer's details for next time.
-  const profile = await supabase.from("profiles").update({ full_name: v.full_name, phone: v.phone, alt_phone: v.alt_phone || null }).eq("id", user.id);
-  if (profile.error) return { message: "Your details could not be saved. Please try again." };
-  if (form.get("save_address") === "on" && v.street) {
-    const { count } = await supabase.from("user_addresses").select("id", { count: "exact", head: true }).eq("user_id", user.id);
-    const saved = await supabase.from("user_addresses").insert({ user_id: user.id, full_name: v.full_name, phone: v.phone, region: v.region, city: v.city, area: v.area,
-      street: v.street, ghana_post_gps: v.ghana_post_gps || null, landmark: v.landmark || null, instructions: v.instructions || null, is_default: !count });
-    if (saved.error) return { message: "The address could not be saved. Please try again." };
-  }
-  if (!paymentsOpen()) return { message: "Your details are saved. Online payment is not open yet." };
+function explain(error: unknown): PayResult {
+  if (error instanceof Refusal) return { message: `${error.message.charAt(0).toUpperCase()}${error.message.slice(1)}.` };
+  console.error("Checkout failed", error);
+  return { message: "The order could not be created. Please try again." };
+}
 
-  const { data, error } = await supabase.rpc("place_order", { p: {
-    items, method: v.method, zone_id: v.zone_id || null, pickup_id: v.pickup_id || null, name: v.full_name, phone: v.phone,
-    address: { region: v.region, city: v.city, area: v.area, street: v.street, ghana_post_gps: v.ghana_post_gps, landmark: v.landmark,
-      instructions: v.instructions, alt_phone: v.alt_phone, whatsapp: v.whatsapp },
-  } });
-  // P0001 carries a message written for the customer; anything else does not.
-  if (error) return { message: error.code === "P0001" ? `${error.message.charAt(0).toUpperCase()}${error.message.slice(1)}.` : "The order could not be created. Please try again." };
+async function start(request: PaymentRequest): Promise<PayResult> {
+  const started = await initialiseTransaction({ email: request.email, amount: request.amount, reference: request.reference, callback_url: `${siteUrl()}/checkout/callback` });
+  // If Paystack cannot be reached, the saved order's page offers another attempt.
+  return { url: started?.authorization_url.startsWith("https://checkout.paystack.com/") ? started.authorization_url : `/checkout/${request.order_id}?notice=unstarted` };
+}
 
-  const order = data as { reference: string; total_minor: number; email: string };
-  const started = await initialiseTransaction({ email: order.email, amount: order.total_minor, reference: order.reference, callback_url: `${siteUrl()}/checkout/callback` });
-  if (!started?.authorization_url.startsWith("https://checkout.paystack.com/")) return { message: `Payment could not be started. Order ${order.reference} is saved as unpaid and nothing was charged.` };
-  redirect(started.authorization_url);
+export async function pay(input: CheckoutInput): Promise<PayResult> {
+  const { db, user } = await requireUser("/checkout");
+  const parsed = checkoutSchema.safeParse(input);
+  if (!parsed.success) return { message: "Check your cart and delivery choice, then try again." };
+  if (!paymentsOpen()) return CLOSED;
+  let request: PaymentRequest;
+  try { request = await placeOrder(db, user.id, parsed.data); } catch (error) { return explain(error); }
+  return start(request);
+}
+
+export async function payAgain(orderId: string): Promise<PayResult> {
+  const { db, user } = await requireUser(`/checkout/${encodeURIComponent(orderId)}`);
+  if (!docId.safeParse(orderId).success) return { message: "Order not found." };
+  if (!paymentsOpen()) return CLOSED;
+  const order = await customerOrder(db, user.id, orderId);
+  if (!order) return { message: "Order not found." };
+  // The last attempt may have gone through since the page was loaded, so ask before charging again.
+  const last = order.payments.at(-1);
+  if (last) await settle(last.reference);
+  if ((await customerOrder(db, user.id, orderId))?.payment_status === "paid") redirect(`/checkout/${orderId}`);
+  let request: PaymentRequest;
+  try { request = await retryPayment(db, user.id, orderId); } catch (error) { return explain(error); }
+  return start(request);
 }

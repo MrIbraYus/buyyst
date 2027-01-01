@@ -1,83 +1,120 @@
 import "server-only";
-import { serverClient } from "@/lib/supabase/server";
-import { summariseAvailability, type Availability } from "./availability";
-
-export type Category = { id: string; slug: string; name: string; description: string | null; image_url: string | null; parent_id: string | null };
-export type ProductSummary = { id: string; slug: string; title: string; image: string | null; alt: string; priceMinor: number; compareAtMinor: number | null; availability: Availability };
-export type Banner = { id: string; title: string; description: string | null; alt: string; desktop_image_url: string; mobile_image_url: string | null; href: string; interval_ms: number };
-export type Section = { type: string; heading: string | null };
-export type Listing<T> = { items: T[]; total: number; failed: boolean };
+import { cache } from "react";
+import { BUSINESS } from "@/lib/business";
+import { rows } from "@/lib/db";
+import { firebase } from "@/lib/firebase";
+import type { Banner, Category, Faq, Pickup, Product, Zone } from "@/lib/types";
+import type { ShopParams } from "./params";
+import { priceOf } from "./product";
 
 export const PAGE_SIZE = 24;
-const PRODUCT_FIELDS = "id,slug,title,product_variants(price_minor,compare_at_minor,availability),product_images(url,alt,sort_order)";
 
-type ProductRow = {
-  id: string; slug: string; title: string;
-  product_variants: { price_minor: number; compare_at_minor: number | null; availability: Availability }[];
-  product_images: { url: string; alt: string; sort_order: number }[];
-};
+/** The product as shoppers may see it: how many are free to buy, not how many are in the storeroom. */
+const forShop = (p: Product) => ({
+  ...p,
+  product_images: [...p.product_images].sort((a, b) => a.position - b.position),
+  product_variants: [...p.product_variants].sort((a, b) => a.position - b.position)
+    .map(({ stock_on_hand, stock_reserved, low_stock_at, ...v }) => { void low_stock_at; return { ...v, stock_available: stock_on_hand - stock_reserved }; }),
+});
+export type ProductCardData = ReturnType<typeof forShop>;
 
-export function toSummary(row: ProductRow): ProductSummary | null {
-  const cheapest = [...row.product_variants].sort((a, b) => a.price_minor - b.price_minor)[0];
-  if (!cheapest) return null; // Never show a product without a real price.
-  const image = [...row.product_images].sort((a, b) => a.sort_order - b.sort_order)[0];
+const HOLD = process.env.NODE_ENV === "test" ? 0 : 30_000;
+const held = globalThis as unknown as { catalogue?: Map<string, { at: number; value: Promise<unknown> }> };
+
+/** Keeps a read for a short while, so that moving between pages does not fetch the whole catalogue again. */
+function remember<T>(key: string, read: () => Promise<T>): Promise<T> {
+  const store = (held.catalogue ??= new Map());
+  const found = store.get(key);
+  if (found && Date.now() - found.at < HOLD) return found.value as Promise<T>;
+  const value = read();
+  store.set(key, { at: Date.now(), value });
+  value.catch(() => store.delete(key));
+  return value;
+}
+
+/** Called after anything that changes what shoppers see. */
+export const forgetCatalogue = () => held.catalogue?.clear();
+
+/** Right for a single shop's catalogue; a very large one would need a search service. */
+const published = cache(async () => {
+  const fb = firebase();
+  return fb ? remember("products", async () => (await rows<Product>(fb.db.collection("products").where("status", "==", "published"))).map(forShop)) : [];
+});
+
+const allCategories = cache(async () => {
+  const fb = firebase();
+  return fb ? remember("categories", async () => (await rows<Category>(fb.db.collection("categories"))).filter((c) => c.is_active && !c.archived_at)) : [];
+});
+
+export async function listProducts(params: Partial<ShopParams>, size = PAGE_SIZE) {
+  let found = await published();
+  if (params.q) { const q = params.q.toLowerCase(); found = found.filter((p) => p.name.toLowerCase().includes(q)); }
+  if (params.category) {
+    const category = (await allCategories()).find((c) => c.slug === params.category);
+    found = found.filter((p) => !!category && p.category_id === category.id);
+  }
+  if (params.availability) found = found.filter((p) => p.availability === params.availability);
+  if (params.offers) found = found.filter((p) => p.sale_price_minor !== null);
+  if (params.featured) found = found.filter((p) => p.is_featured);
+  const price = (p: Product | ProductCardData) => priceOf(p).now;
+  if (params.min) found = found.filter((p) => price(p) >= Math.round(params.min! * 100));
+  if (params.max) found = found.filter((p) => price(p) <= Math.round(params.max! * 100));
+  const sort = params.sort ?? "newest";
+  found = [...found].sort((a, b) =>
+    (sort === "newest" ? b.created_at.localeCompare(a.created_at) : sort === "name" ? a.name.localeCompare(b.name) : (price(a) - price(b)) * (sort === "price_low" ? 1 : -1))
+    || a.id.localeCompare(b.id));
+  const from = ((params.page ?? 1) - 1) * size;
+  return { products: found.slice(from, from + size), total: found.length };
+}
+
+export const listCategories = cache(async () => {
+  const [categories, products] = await Promise.all([allCategories(), published()]);
+  return [...categories].sort((a, b) => a.position - b.position || a.name.localeCompare(b.name))
+    .map((c) => ({ ...c, count: products.filter((p) => p.category_id === c.id).length }));
+});
+
+export async function listBanners() {
+  const fb = firebase();
+  if (!fb) return [];
+  const now = new Date().toISOString();
+  return (await remember("banners", () => rows<Banner>(fb.db.collection("banners"))))
+    .filter((b) => b.is_active && (!b.starts_at || b.starts_at <= now) && (!b.ends_at || b.ends_at > now))
+    .sort((a, b) => a.position - b.position);
+}
+
+export const getProduct = cache(async (slug: string) => {
+  const product = (await published()).find((p) => p.slug === slug);
+  if (!product) return null;
+  const category = (await allCategories()).find((c) => c.id === product.category_id);
+  return { ...product, category: category ? { name: category.name, slug: category.slug } : null };
+});
+
+type Contact = { phone: string; whatsapp: string; email?: string; coverage?: string };
+
+export const getContact = cache(async (): Promise<Contact> => {
+  const fallback: Contact = { phone: BUSINESS.phone, whatsapp: BUSINESS.whatsapp };
+  const fb = firebase();
+  if (!fb) return fallback;
+  return { ...fallback, ...(await remember("contact", async () => (await fb.db.collection("settings").doc("contact").get()).data() as Partial<Contact> | undefined)) };
+});
+
+export async function getFulfilment() {
+  const fb = firebase();
+  if (!fb) return { zones: [], pickups: [] };
+  const [zones, pickups] = await Promise.all([rows<Zone>(fb.db.collection("delivery_zones")), rows<Pickup>(fb.db.collection("pickup_locations"))]);
   return {
-    id: row.id, slug: row.slug, title: row.title,
-    image: image?.url ?? null, alt: image?.alt || row.title,
-    priceMinor: cheapest.price_minor, compareAtMinor: cheapest.compare_at_minor,
-    availability: summariseAvailability(row.product_variants.map((v) => v.availability)),
+    zones: zones.filter((z) => z.is_active).sort((a, b) => a.region.localeCompare(b.region) || a.name.localeCompare(b.name)),
+    pickups: pickups.filter((p) => p.is_active).sort((a, b) => a.name.localeCompare(b.name)),
   };
 }
 
-const EMPTY = { items: [], total: 0, failed: false };
-
-export async function listProducts({ q, categoryId, page = 1, limit = PAGE_SIZE }: { q?: string; categoryId?: string; page?: number; limit?: number } = {}): Promise<Listing<ProductSummary>> {
-  const supabase = await serverClient();
-  if (!supabase) return EMPTY;
-  const fields = categoryId ? `${PRODUCT_FIELDS},product_categories!inner(category_id)` : PRODUCT_FIELDS;
-  let query = supabase.from("products").select(fields, { count: "exact" }).eq("status", "published");
-  if (categoryId) query = query.eq("product_categories.category_id", categoryId);
-  if (q) query = query.textSearch("search_vector", q, { type: "websearch", config: "english" });
-  const from = (page - 1) * limit;
-  const { data, count, error } = await query.order("published_at", { ascending: false, nullsFirst: false }).range(from, from + limit - 1);
-  if (error) {
-    console.error("listProducts failed", error.message);
-    return { ...EMPTY, failed: true };
-  }
-  const items = (data as unknown as ProductRow[]).map(toSummary).filter((p) => p !== null);
-  return { items, total: count ?? items.length, failed: false };
+export async function listFaqs() {
+  const fb = firebase();
+  if (!fb) return [];
+  return (await rows<Faq>(fb.db.collection("faqs").where("is_published", "==", true))).sort((a, b) => a.topic.localeCompare(b.topic) || a.position - b.position);
 }
 
-export async function listCategories(): Promise<Category[]> {
-  const supabase = await serverClient();
-  if (!supabase) return [];
-  const { data, error } = await supabase.from("categories").select("id,slug,name,description,image_url,parent_id").eq("is_visible", true).order("sort_order");
-  if (error) console.error("listCategories failed", error.message);
-  return (data as Category[] | null) ?? [];
-}
-
-export async function listBanners(): Promise<Banner[]> {
-  const supabase = await serverClient();
-  if (!supabase) return [];
-  const { data } = await supabase.from("banners").select("id,title,description,alt,desktop_image_url,mobile_image_url,href,interval_ms")
-    .eq("placement", "home_primary").eq("is_visible", true).order("sort_order");
-  return (data as Banner[] | null) ?? [];
-}
-
-export async function listCollections() {
-  const supabase = await serverClient();
-  if (!supabase) return [];
-  const { data } = await supabase.from("collections").select("id,slug,title,description").eq("is_published", true).order("sort_order").limit(4);
-  return (data as { id: string; slug: string; title: string; description: string | null }[] | null) ?? [];
-}
-
-const DEFAULT_SECTIONS: Section[] = ["banners", "categories", "bento", "new-arrivals", "collections", "discover", "newsletter"]
-  .map((type) => ({ type, heading: null }));
-
-export async function listHomepageSections(): Promise<Section[]> {
-  const supabase = await serverClient();
-  if (!supabase) return DEFAULT_SECTIONS;
-  const { data, error } = await supabase.from("homepage_sections").select("type,heading")
-    .eq("status", "published").eq("is_visible", true).order("sort_order");
-  return error ? DEFAULT_SECTIONS : (data as Section[]);
+export async function listProductsByIds(ids: string[]) {
+  const all = await published();
+  return ids.map((id) => all.find((p) => p.id === id)).filter((p): p is ProductCardData => !!p);
 }

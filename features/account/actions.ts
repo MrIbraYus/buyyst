@@ -1,86 +1,73 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { z } from "zod";
-import { requireUser } from "@/lib/security/guard";
-import { normalisePhone } from "@/lib/utilities/phone";
+import type { z } from "zod";
+import type { Result } from "@/features/auth/result";
+import { requireUser } from "@/lib/auth";
+import { sendEmailChange, signIn } from "@/lib/identity";
+import { docId } from "@/lib/ids";
+import { safeNext } from "@/lib/redirect";
+import { listAddresses } from "./queries";
+import { addressSchema, changeEmailSchema, profileSchema } from "./schemas";
 
-export type State = { message?: string };
+const INVALID: Result = { ok: false, message: "Check the details and try again." };
 
-const text = (max: number) => z.string().trim().min(1, "is required").max(max);
-const optional = (max: number) => z.string().trim().max(max).transform((v) => v || null);
-const phone = z.string().transform((v, ctx) => normalisePhone(v) ?? (ctx.addIssue({ code: "custom", message: "must be a valid number" }), z.NEVER));
-
-const profileSchema = z.object({ full_name: text(100), phone, alt_phone: z.union([z.literal("").transform(() => null), phone]) });
-const addressSchema = z.object({
-  full_name: text(100), phone, region: text(60), city: text(60), area: text(100), street: text(200),
-  ghana_post_gps: optional(20), landmark: optional(200), instructions: optional(500),
-});
-const ticketSchema = z.object({ subject: text(150), body: text(5000) });
-
-const explain = (e: z.ZodError) => e.issues.map((i) => `${String(i.path[0]).replaceAll("_", " ")} ${i.message}`).join(". ");
-const fields = (form: FormData) => Object.fromEntries([...form].filter(([k]) => !k.startsWith("$")));
-
-export async function saveProfile(_: State, form: FormData): Promise<State> {
-  const { supabase, user } = await requireUser("/account/profile");
-  const parsed = profileSchema.safeParse(fields(form));
-  if (!parsed.success) return { message: explain(parsed.error) };
-  const { error } = await supabase.from("profiles").update(parsed.data).eq("id", user.id);
+export async function saveProfile(values: z.input<typeof profileSchema>): Promise<Result> {
+  const { db, user } = await requireUser("/account/profile");
+  const parsed = profileSchema.safeParse(values);
+  if (!parsed.success) return INVALID;
+  await db.collection("users").doc(user.id).update(parsed.data);
   revalidatePath("/account", "layout");
-  return { message: error ? "Could not save. Try again." : "Saved." };
+  return { ok: true, message: "Your details are saved." };
 }
 
-export async function addAddress(_: State, form: FormData): Promise<State> {
-  const { supabase, user } = await requireUser("/account/addresses");
-  const parsed = addressSchema.safeParse(fields(form));
-  if (!parsed.success) return { message: explain(parsed.error) };
-  const { count } = await supabase.from("user_addresses").select("id", { count: "exact", head: true }).eq("user_id", user.id);
-  const { error } = await supabase.from("user_addresses").insert({ ...parsed.data, user_id: user.id, is_default: !count });
-  revalidatePath("/account/addresses");
-  return { message: error ? "Could not save. Try again." : "Address added." };
+export async function changeEmail(values: z.input<typeof changeEmailSchema>): Promise<Result> {
+  const { user } = await requireUser("/account/profile");
+  const parsed = changeEmailSchema.safeParse(values);
+  if (!parsed.success) return INVALID;
+  if (parsed.data.email === user.email) return { ok: false, message: "That is already your email address." };
+  // The password is asked again, so a borrowed phone cannot move the account.
+  const signed = await signIn(user.email, parsed.data.password);
+  if (!signed.ok) return { ok: false, message: signed.code === "TOO_MANY_ATTEMPTS_TRY_LATER" ? "Too many attempts. Wait a few minutes and try again." : "Your password is incorrect." };
+  const sent = await sendEmailChange(signed.data.idToken, parsed.data.email);
+  if (!sent.ok) return { ok: false, message: "That address cannot be used." };
+  return { ok: true, message: "Check the new address for a confirmation link. Your address changes once you confirm it." };
 }
 
-export async function changeAddress(form: FormData) {
-  const { supabase, user } = await requireUser("/account/addresses");
-  const id = z.uuid().parse(form.get("id"));
-  if (form.get("intent") === "delete") await supabase.from("user_addresses").delete().eq("id", id).eq("user_id", user.id);
-  else {
-    await supabase.from("user_addresses").update({ is_default: false }).eq("user_id", user.id);
-    await supabase.from("user_addresses").update({ is_default: true }).eq("id", id).eq("user_id", user.id);
-  }
-  revalidatePath("/account/addresses");
+/** Writes one address and keeps exactly one of the customer's addresses as the default. */
+async function writeAddress(userId: string, id: string | null, data: object | null, makeDefault: boolean) {
+  const { db } = await requireUser("/account/addresses");
+  const mine = await listAddresses(db, userId);
+  if (id && !mine.some((a) => a.id === id)) throw new Error("Address not found");
+  const ref = id ? db.collection("addresses").doc(id) : db.collection("addresses").doc();
+  const others = mine.filter((a) => a.id !== ref.id);
+  const isDefault = data !== null && (makeDefault || !others.some((a) => a.is_default));
+  const batch = db.batch();
+  if (data === null) batch.delete(ref);
+  else if (id) batch.update(ref, { ...data, is_default: isDefault });
+  else batch.set(ref, { ...data, is_default: isDefault, user_id: userId, created_at: new Date().toISOString() });
+  if (isDefault) for (const a of others) if (a.is_default) batch.update(db.collection("addresses").doc(a.id), { is_default: false });
+  // Removing the default passes it to the oldest one left.
+  if (data === null && others.length && !others.some((a) => a.is_default)) batch.update(db.collection("addresses").doc(others[0].id), { is_default: true });
+  await batch.commit();
+  revalidatePath("/account", "layout");
 }
 
-export async function markAllRead() {
-  const { supabase, user } = await requireUser("/account/notifications");
-  await supabase.from("notifications").update({ read_at: new Date().toISOString() }).eq("user_id", user.id).is("read_at", null);
-  revalidatePath("/account/notifications");
+/** `id` is null for a new address. */
+export async function saveAddress(id: string | null, values: z.input<typeof addressSchema>, next?: string): Promise<Result> {
+  const { user } = await requireUser("/account/addresses");
+  const parsed = addressSchema.safeParse(values);
+  if (!parsed.success || (id !== null && !docId.safeParse(id).success)) return INVALID;
+  await writeAddress(user.id, id, parsed.data, parsed.data.is_default);
+  redirect(safeNext(next, "/account/addresses"));
 }
 
-export async function openTicket(_: State, form: FormData): Promise<State> {
-  const { supabase, user } = await requireUser("/account/support");
-  const parsed = ticketSchema.safeParse(fields(form));
-  if (!parsed.success) return { message: explain(parsed.error) };
-  const { data, error } = await supabase.from("support_tickets").insert({ user_id: user.id, subject: parsed.data.subject }).select("id").single();
-  if (error) return { message: "Could not send. Try again." };
-  const reply = await supabase.from("support_messages").insert({ ticket_id: data.id, author: user.id, body: parsed.data.body });
-  revalidatePath("/account/support");
-  if (reply.error) return { message: "The chat was opened but the message did not save. Open it and send it again." };
-  redirect(`/account/support/${data.id}`);
+export async function deleteAddress(form: FormData) {
+  const { user } = await requireUser("/account/addresses");
+  await writeAddress(user.id, docId.parse(form.get("id")), null, false);
 }
 
-export async function replyTicket(_: State, form: FormData): Promise<State> {
-  const { supabase, user } = await requireUser("/account/support");
-  const parsed = z.object({ ticket_id: z.uuid(), body: text(5000) }).safeParse(fields(form));
-  if (!parsed.success) return { message: explain(parsed.error) };
-  const { error } = await supabase.from("support_messages").insert({ ...parsed.data, author: user.id });
-  revalidatePath(`/account/support/${parsed.data.ticket_id}`);
-  return { message: error ? "Could not send. Try again." : "Sent." };
-}
-
-export async function requestDeletion(_: State, form: FormData): Promise<State> {
-  const { supabase, user } = await requireUser("/account/settings");
-  if (form.get("confirm") !== "on") return { message: "Tick the box to confirm." };
-  const { error } = await supabase.from("profiles").update({ deletion_requested_at: new Date().toISOString() }).eq("id", user.id);
-  return { message: error ? "Could not send the request." : "Your deletion request has been recorded." };
+export async function makeDefaultAddress(form: FormData) {
+  const { user } = await requireUser("/account/addresses");
+  await writeAddress(user.id, docId.parse(form.get("id")), {}, true);
 }

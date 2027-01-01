@@ -1,24 +1,36 @@
 import type { Metadata } from "next";
-import { PICKUP_FIELDS, type Pickup } from "@/components/storefront/pickup-card";
-import { CheckoutView } from "@/features/cart/checkout-view";
+import { Card } from "@/components/ui/card";
+import { ProfileForm } from "@/features/account/forms";
+import { listAddresses } from "@/features/account/queries";
+import { getFulfilment } from "@/features/catalogue/queries";
+import { CheckoutForm } from "@/features/checkout/form";
 import { paymentsOpen } from "@/features/checkout/payments";
-import { requireUser } from "@/lib/security/guard";
+import { requireUser } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Checkout", robots: { index: false } };
 
-export default async function CheckoutPage() {
-  const { supabase, user } = await requireUser("/checkout");
-  const [profile, addresses, zones, pickups] = await Promise.all([
-    supabase.from("profiles").select("full_name,phone,alt_phone").eq("id", user.id).maybeSingle(),
-    supabase.from("user_addresses").select("id,full_name,phone,street,area,city,region,is_default,ghana_post_gps,landmark,instructions").eq("user_id", user.id),
-    supabase.from("delivery_zones").select("id,region,name,fee_minor,free_over_minor").eq("is_active", true).order("name"),
-    supabase.from("pickup_locations").select(PICKUP_FIELDS).eq("is_active", true).order("name"),
+export default async function Checkout() {
+  const { db, user, profile } = await requireUser("/checkout");
+  const [{ zones, pickups }, addresses] = await Promise.all([
+    getFulfilment(),
+    listAddresses(db, user.id),
   ]);
+  const ready = Boolean(profile.phone && profile.full_name.trim().length > 1);
+
   return (
-    <>
-      <h1 className="text-2xl font-bold">Checkout</h1>
-      <CheckoutView email={user.email ?? ""} paymentsOpen={paymentsOpen()}
-        details={{ full_name: profile.data?.full_name ?? "", phone: profile.data?.phone ?? "", alt_phone: profile.data?.alt_phone ?? "" }} addresses={addresses.data ?? []} zones={zones.data ?? []} pickups={(pickups.data ?? []) as unknown as Pickup[]} />
-    </>
+    <div className="mx-auto max-w-2xl px-4 pt-6">
+      <h1 className="text-2xl font-bold text-heading">Checkout</h1>
+      <details open={!ready} className="mt-5 rounded-card border bg-surface">
+        <summary className="cursor-pointer p-4">
+          <span className="font-bold">Contact details</span>
+          <span className="block text-sm text-muted-foreground">{ready ? `${profile.full_name} · ${profile.phone} · tap to change` : "Add your name and phone number"}</span>
+        </summary>
+        <Card className="border-0 pt-0">
+          <ProfileForm pickups={pickups} values={{ full_name: profile.full_name, phone: profile.phone ?? "", whatsapp: profile.whatsapp ?? "",
+            alt_phone: profile.alt_phone ?? "", preferred_pickup_id: profile.preferred_pickup_id ?? "" }} />
+        </Card>
+      </details>
+      <CheckoutForm addresses={addresses} zones={zones} pickups={pickups} preferredPickup={profile.preferred_pickup_id} ready={ready} open={paymentsOpen()} />
+    </div>
   );
 }

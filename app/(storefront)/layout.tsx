@@ -1,17 +1,25 @@
-import { BottomNav } from "@/components/navigation/bottom-nav";
-import { Footer } from "@/components/navigation/footer";
-import { Header } from "@/components/navigation/header";
-import { Support } from "@/components/support/support";
+import { BottomNav } from "@/components/storefront/bottom-nav";
+import { Footer } from "@/components/storefront/footer";
+import { Header } from "@/components/storefront/header";
+import { CartSync } from "@/features/cart/indicator";
+import { NotificationAlerts } from "@/features/notifications/alerts";
+import { getSession } from "@/lib/auth";
 
-export default function StorefrontLayout({ children }: { children: React.ReactNode }) {
+// Read the catalogue on each request, so staff changes show straight away.
+export const dynamic = "force-dynamic";
+
+export default async function StorefrontLayout({ children }: { children: React.ReactNode }) {
+  // A failure here must not take the whole shop down.
+  const session = await getSession().catch(() => null);
   return (
     <>
-      <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-accent focus:p-3 focus:text-accent-foreground">Skip to content</a>
+      <CartSync userId={session?.user.id ?? null} />
+      <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-lime focus:p-3">Skip to content</a>
       <Header />
-      <main id="content" className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)] gap-10 px-4 py-4">{children}</main>
-      <div className="pb-20 lg:pb-0"><Footer /></div>
-      <Support />
+      <main id="content" className="min-h-[70dvh]">{children}</main>
+      <Footer />
       <BottomNav />
+      {session && <NotificationAlerts userId={session.user.id} />}
     </>
   );
 }

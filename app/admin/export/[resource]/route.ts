@@ -1,30 +1,36 @@
 import { notFound } from "next/navigation";
-import { applyFilters, applyOrder, parseListParams, toCsv } from "@/features/admin/query";
-import { RESOURCES } from "@/features/admin/resources";
-import { requirePermission } from "@/lib/security/guard";
+import { filterOrders, filterProducts, free, listAllCategories, listAllOrders, listAllProducts } from "@/features/admin/queries";
+import { FULFILMENT_LABEL, paymentLabel } from "@/features/orders/status";
+import { requirePermission } from "@/lib/auth";
+import { csv } from "@/lib/csv";
 
-const LIMIT = 5000;
+const money = (minor: number | null | undefined) => (minor == null ? "" : (minor / 100).toFixed(2));
 
-/** Exports what the list shows for the same filters, under the same permission. */
-export async function GET(request: Request, { params }: { params: Promise<{ resource: string }> }) {
-  const { resource: name } = await params;
-  const resource = RESOURCES[name];
-  if (!resource) notFound();
-  const { supabase } = await requirePermission(resource.permission, `/${resource.area}/${name}`);
-  const list = parseListParams(resource, Object.fromEntries(new URL(request.url).searchParams));
-  const columns = resource.columns.filter((c) => c.format !== "image");
-  const rows: Record<string, unknown>[] = [];
-  // The API returns at most 1000 rows a request.
-  for (let at = 0; at < LIMIT; at += 1000) {
-    const base = supabase.from(resource.listTable ?? resource.table).select(columns.map((c) => c.key).join(","));
-    const { data, error } = await applyOrder(applyFilters(base, resource, list), resource, list).range(at, at + 999);
-    if (error && error.code !== "PGRST103") return new Response("The export could not be created.", { status: 500 });
-    rows.push(...((data ?? []) as unknown as Record<string, unknown>[]));
-    if ((data?.length ?? 0) < 1000) break;
-  }
-  const csv = toCsv([columns.map((c) => (c.format === "money" ? `${c.label} (GHS)` : c.label)),
-    ...rows.map((r) => columns.map((c) => (c.format === "money" && r[c.key] != null ? (Number(r[c.key]) / 100).toFixed(2) : r[c.key])))]);
-  return new Response(`﻿${csv}`, {
-    headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="buyyst-${name}.csv"`, "cache-control": "no-store" },
-  });
+export async function GET(request: Request, { params }: RouteContext<"/admin/export/[resource]">) {
+  const { resource } = await params;
+  const filters = Object.fromEntries(new URL(request.url).searchParams);
+  let body: string;
+  if (resource === "orders") {
+    const { db } = await requirePermission("orders.manage", "/admin/orders");
+    body = csv(
+      ["Order", "Date", "Customer", "Email", "Phone", "WhatsApp", "Method", "Items", "Total (GHS)", "Refunded (GHS)", "Payment", "Fulfilment", "Payment reference"],
+      filterOrders(await listAllOrders(db), filters).map((o) => [o.reference, o.created_at, o.contact_name, o.contact_email, o.contact_phone, o.contact_whatsapp, o.method,
+        o.order_items.map((i) => `${i.quantity} x ${i.product_name} (${i.sku})`).join("; "), money(o.total_minor), money(o.refunded_minor), paymentLabel(o),
+        FULFILMENT_LABEL[o.fulfilment_status], o.payments.find((p) => p.verified_at)?.reference ?? ""]),
+    );
+  } else if (resource === "products") {
+    const { db } = await requirePermission("catalogue.manage", "/admin/products");
+    const categories = new Map((await listAllCategories(db)).map((c) => [c.id, c.name]));
+    body = csv(
+      ["Product", "Stock code", "Options", "Category", "Visibility", "Availability", "Price (GHS)", "Sale price (GHS)", "In stock", "Reserved", "Free"],
+      filterProducts(await listAllProducts(db), filters).flatMap((p) => p.product_variants.map((v) => [p.name, v.sku, Object.entries(v.options).map(([k, x]) => `${k}: ${x}`).join(", "),
+        categories.get(p.category_id ?? "") ?? "", p.status, p.availability, money(v.price_minor ?? p.price_minor), money(v.price_minor != null ? v.sale_price_minor : p.sale_price_minor),
+        v.stock_on_hand, v.stock_reserved, free(v)])),
+    );
+  } else notFound();
+  // The byte-order mark makes Excel read accented names correctly.
+  return new Response(`﻿${body}`, { headers: {
+    "content-type": "text/csv; charset=utf-8", "cache-control": "no-store",
+    "content-disposition": `attachment; filename="buyyst-${resource}-${new Date().toISOString().slice(0, 10)}.csv"`,
+  } });
 }

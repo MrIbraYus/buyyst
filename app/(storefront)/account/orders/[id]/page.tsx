@@ -1,0 +1,49 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { customerOrder } from "@/features/orders/queries";
+import { paymentLabel } from "@/features/orders/status";
+import { Destination, ItemStatus, StatusBadge, Timeline } from "@/features/orders/view";
+import { requireUser } from "@/lib/auth";
+import { cedis, moment } from "@/lib/format";
+
+export const metadata: Metadata = { title: "Order details", robots: { index: false } };
+
+export default async function Order({ params }: PageProps<"/account/orders/[id]">) {
+  const { id } = await params;
+  const { db, user } = await requireUser(`/account/orders/${encodeURIComponent(id)}`);
+  const order = await customerOrder(db, user.id, id);
+  if (!order) notFound();
+  const paid = order.payments.find((p) => p.verified_at);
+  const card = "rounded-card border bg-surface p-4";
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-bold text-heading">{order.reference}</h1>
+        <StatusBadge status={order.fulfilment_status} />
+      </div>
+      <ul className={`${card} space-y-4`}>
+        {order.order_items.map((i) => (
+          <li key={i.id} className="flex justify-between gap-3">
+            <span>{i.quantity} × {i.product_name}<span className="block text-sm text-muted-foreground">{Object.values(i.variant_options).join(" · ")}</span><ItemStatus item={i} /></span>
+            <span className="shrink-0">{cedis(i.unit_price_minor * i.quantity)}</span>
+          </li>
+        ))}
+      </ul>
+      <section className={card}>
+        <h2 className="mb-2 font-bold">Payment</h2>
+        <p>{paymentLabel(order)}{paid?.verified_at && ` on ${moment(paid.verified_at)}`}{paid?.channel && ` by ${paid.channel.replace("_", " ")}`}</p>
+        <dl className="mt-2 text-sm">
+          <div className="flex justify-between"><dt>Subtotal</dt><dd>{cedis(order.subtotal_minor)}</dd></div>
+          <div className="flex justify-between"><dt>Delivery</dt><dd>{order.method === "pickup" ? "Pickup" : order.delivery_fee_minor === null ? "To be arranged" : cedis(order.delivery_fee_minor)}</dd></div>
+          <div className="flex justify-between text-base font-bold"><dt>Total</dt><dd>{cedis(order.total_minor)}</dd></div>
+        </dl>
+        {["pending", "failed"].includes(order.payment_status) && order.fulfilment_status !== "cancelled" && <Button asChild className="mt-3 w-full"><Link href={`/checkout/${order.id}`}>Pay now</Link></Button>}
+      </section>
+      <section className={card}><h2 className="mb-2 font-bold">{order.method === "delivery" ? "Delivery to" : "Pickup from"}</h2><Destination order={order} /></section>
+      <section className={card}><h2 className="mb-3 font-bold">Progress</h2><Timeline entries={order.order_status_history} /></section>
+    </div>
+  );
+}

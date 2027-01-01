@@ -1,10 +1,13 @@
 import Link from "next/link";
+import { Button } from "@/components/ui/button";
 
 export default function NotFound() {
   return (
-    <main className="mx-auto grid min-h-dvh max-w-md place-content-center gap-4 p-6 text-center">
-      <h1 className="text-2xl font-bold">We couldn’t find that page</h1>
-      <Link href="/" className="font-semibold underline underline-offset-4">Back to the shop</Link>
+    <main className="grid min-h-dvh place-items-center px-4 text-center">
+      <div>
+        <h1 className="text-2xl font-bold">Page not found</h1>
+        <Button asChild className="mt-6"><Link href="/">Back to the shop</Link></Button>
+      </div>
     </main>
   );
 }

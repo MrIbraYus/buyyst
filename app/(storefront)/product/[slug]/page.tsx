@@ -1,70 +1,67 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PurchasePanel, type VariantOption } from "@/features/cart/purchase-panel";
-import { serverClient } from "@/lib/supabase/server";
+import { ProductGrid } from "@/components/storefront/product-card";
+import { ProductView } from "@/components/storefront/product-view";
+import { wishlist } from "@/features/cart/queries";
+import { Section } from "@/components/storefront/section";
+import { availabilityOf, priceOf } from "@/features/catalogue/product";
+import { getContact, getProduct, listProducts } from "@/features/catalogue/queries";
+import { getSession } from "@/lib/auth";
+import { day } from "@/lib/format";
 
-type Props = { params: Promise<{ slug: string }> };
-type Product = {
-  id: string; title: string; description: string; specifications: Record<string, unknown>;
-  product_images: { url: string; alt: string; sort_order: number }[];
-  product_variants: VariantOption[];
-};
-
-async function load({ params }: Props) {
-  const supabase = await serverClient();
-  if (!supabase) return null;
-  const { data } = await supabase.from("products")
-    .select("id,title,description,specifications,product_images(url,alt,sort_order),product_variants(id,colour,size,price_minor,availability,expected_arrival_from,expected_arrival_to,preorder_message,preorder_terms)")
-    .eq("slug", (await params).slug).eq("status", "published").maybeSingle();
-  return data as Product | null;
+export async function generateMetadata({ params }: PageProps<"/product/[slug]">): Promise<Metadata> {
+  const product = await getProduct((await params).slug);
+  if (!product) return { title: "Product not found" };
+  const description = product.short_description || product.description.slice(0, 160);
+  const images = product.product_images.slice(0, 1).map((i) => i.url);
+  return { title: product.name, description, openGraph: { title: product.name, description, images } };
 }
 
-export async function generateMetadata(props: Props): Promise<Metadata> {
-  const product = await load(props);
-  return product ? { title: product.title, description: product.description.slice(0, 160) || undefined } : {};
-}
+/** "<" is escaped so that product text cannot close the script tag. */
+const jsonLd = (data: object) => <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data).replace(/</g, "\\u003c") }} />;
 
-export default async function ProductPage(props: Props) {
-  const product = await load(props);
+export default async function ProductPage({ params }: PageProps<"/product/[slug]">) {
+  const product = await getProduct((await params).slug);
   if (!product) notFound();
-  const images = [...product.product_images].sort((a, b) => a.sort_order - b.sort_order);
-  const specs = Object.entries(product.specifications ?? {});
+  const category = product.category;
+  const [contact, related] = await Promise.all([getContact(), category ? listProducts({ category: category.slug }, 5) : null]);
+  const session = await getSession();
+  const wished = session ? (await wishlist(session.db, session.user.id)).includes(product.id) : false;
+  const others = related?.products.filter((p) => p.id !== product.id).slice(0, 4) ?? [];
+  const ready = product.ready_from
+    ? product.ready_to && product.ready_to !== product.ready_from ? `Expected to be ready ${day(product.ready_from)} to ${day(product.ready_to)}.` : `Expected to be ready ${day(product.ready_from)}.`
+    : null;
+  const availability = availabilityOf(product, product.product_variants);
+  const schema = { available: "InStock", preorder: "PreOrder", out_of_stock: "OutOfStock" }[availability];
+
   return (
-    <article className="grid grid-cols-1 gap-6 md:grid-cols-2">
-      <div className="grid min-w-0 content-start gap-2">
-        <div className="no-scrollbar flex snap-x snap-mandatory gap-2 overflow-x-auto">
-          {images.map((i, n) => (
-            <div key={i.url} id={`photo-${n + 1}`} className="relative aspect-square w-full shrink-0 snap-start overflow-hidden rounded-card bg-muted">
-              <Image src={i.url} alt={i.alt || product.title} fill sizes="(min-width: 768px) 50vw, 100vw" priority={n === 0} className="object-cover" />
-            </div>
-          ))}
+    <div className="mx-auto max-w-6xl pt-4">
+      {jsonLd({ "@context": "https://schema.org", "@type": "Product", name: product.name, description: product.short_description || product.description,
+        image: product.product_images.map((i) => i.url), sku: product.product_variants[0]?.sku,
+        offers: { "@type": "Offer", priceCurrency: "GHS", price: (priceOf(product).now / 100).toFixed(2), availability: `https://schema.org/${schema}` } })}
+      {jsonLd({ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Shop", item: "/shop" },
+        ...(category ? [{ "@type": "ListItem", position: 2, name: category.name, item: `/shop?category=${category.slug}` }] : []),
+        { "@type": "ListItem", position: category ? 3 : 2, name: product.name },
+      ] })}
+
+      <nav aria-label="Breadcrumb" className="mb-4 px-4 text-sm text-muted-foreground">
+        <Link href="/shop" className="underline-offset-4 hover:underline">Shop</Link>
+        {category && <> / <Link href={`/shop?category=${category.slug}`} className="underline-offset-4 hover:underline">{category.name}</Link></>}
+      </nav>
+      <div className="px-4">
+        <ProductView key={product.id} product={product} images={product.product_images} variants={product.product_variants} ready={ready} whatsapp={contact.whatsapp} wished={wished} />
+        <div className="mt-10 grid gap-8 md:grid-cols-2">
+          {product.description && <section><h2 className="text-lg font-bold">Description</h2><p className="mt-2 whitespace-pre-line text-muted-foreground">{product.description}</p></section>}
+          <section>
+            <h2 className="text-lg font-bold">Delivery and pickup</h2>
+            <p className="mt-2 text-muted-foreground">Delivery across Ghana, or collection from a listed pickup point. We call you to arrange it.</p>
+            <Link href="/info/delivery" className="mt-2 inline-block py-2 font-semibold underline">Fees and pickup points</Link>
+          </section>
         </div>
-        {images.length > 1 && (
-          <ul aria-label="Product photos" className="no-scrollbar flex gap-2 overflow-x-auto">
-            {images.map((i, n) => (
-              <li key={i.url} className="shrink-0">
-                <a href={`#photo-${n + 1}`} aria-label={`Show photo ${n + 1}`} className="relative block size-16 overflow-hidden rounded-control border bg-muted">
-                  <Image src={i.url} alt="" fill sizes="64px" className="object-cover" />
-                </a>
-              </li>
-            ))}
-          </ul>
-        )}
       </div>
-      <div className="grid content-start gap-4">
-        <h1 className="text-2xl font-bold">{product.title}</h1>
-        <PurchasePanel productId={product.id} title={product.title} variants={product.product_variants} />
-        <h2 className="text-lg font-bold">Description</h2>
-        {product.description && <p className="whitespace-pre-line">{product.description}</p>}
-        {specs.length > 0 && (
-          <dl className="grid grid-cols-2 gap-1 text-sm">
-            {specs.map(([k, v]) => <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd>{String(v)}</dd></div>)}
-          </dl>
-        )}
-        <p className="text-sm"><Link href="/shipping" className="underline">Delivery &amp; Pickup</Link> · <Link href="/returns" className="underline">Returns</Link></p>
-      </div>
-    </article>
+      {others.length > 0 && <Section title="You may also like"><ProductGrid products={others} /></Section>}
+    </div>
   );
 }
