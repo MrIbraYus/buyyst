@@ -23,6 +23,8 @@ export type Region = Of<"gh_region">;
 export type Profile = {
   id: string; email: string; full_name: string; phone: string | null; whatsapp: string | null; alt_phone: string | null;
   preferred_pickup_id: string | null; role: Role; status: "active" | "suspended"; created_at: string;
+  /** The newest notification, copied here when it is made. */
+  latest_note?: { title: string; created_at: string };
 };
 export type Address = {
   id: string; user_id: string; recipient_name: string; region: Region; city: string; street: string;

@@ -5,11 +5,12 @@ import { PickupForm, RatesForm, ZoneForm } from "@/features/admin/forms";
 import { showPlaces } from "@/features/admin/actions";
 import { Filters, PageHeader, Pager } from "@/features/admin/list";
 import { filterZones, paginate } from "@/features/admin/queries";
+import { readPlaces } from "@/features/catalogue/queries";
+import { readMark, savedCopy } from "@/lib/catalogue-cache";
 import { requirePermission } from "@/lib/auth";
 import { cedis, phoneLabel } from "@/lib/format";
 
-import { rows } from "@/lib/db";
-import { DELIVERY_REASON, DELIVERY_TYPES, quoteDelivery, type DeliveryRates, type DeliveryType } from "@/lib/delivery";
+import { DELIVERY_REASON, DELIVERY_TYPES, quoteDelivery, type DeliveryType } from "@/lib/delivery";
 import { ENUMS, type Pickup, type Zone } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 
@@ -29,10 +30,8 @@ function ShowHide({ kind, filters, count, shown, noun }: { kind: "areas" | "poin
 export default async function Delivery({ searchParams }: PageProps<"/admin/delivery">) {
   const params = await searchParams;
   const { db } = await requirePermission("settings.manage", "/admin/delivery");
-  const [pickupRows, zoneRows, rates] = await Promise.all([
-    rows<Pickup & { updated_at: string }>(db.collection("pickup_locations")), rows<Zone & { updated_at: string }>(db.collection("delivery_zones")),
-    db.collection("settings").doc("delivery").get().then((s) => (s.data() ?? {}) as DeliveryRates),
-  ]);
+  const [zoneList, pickupList, rates] = await savedCopy(db, "fulfilment", await readMark(db), () => readPlaces(db));
+  const zoneRows = zoneList as (Zone & { updated_at: string })[], pickupRows = pickupList as (Pickup & { updated_at: string })[];
   const cedisText = (v?: number | null) => (v ? String(v / 100) : "");
   const pickups = pickupRows.sort((a, b) => a.name.localeCompare(b.name));
   const filters = Object.fromEntries((["q", "region", "shown"] as const).flatMap((k) => (typeof params[k] === "string" ? [[k, params[k] as string]] : [])));

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
-const EVERY = 30_000;
+const EVERY = 120_000;
 const MUTED = "buyyst.muted";
 
 let audio: AudioContext | undefined;

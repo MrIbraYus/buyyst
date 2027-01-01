@@ -5,8 +5,7 @@ import { EmptyState } from "@/components/storefront/empty-state";
 import { Button } from "@/components/ui/button";
 import { receiveStock, setPreorderDate } from "@/features/admin/actions";
 import { PageHeader, Pager } from "@/features/admin/list";
-import { paginate } from "@/features/admin/queries";
-import { outstandingPreorders } from "@/features/orders/service";
+import { outstanding, paginate } from "@/features/admin/queries";
 import { requirePermission } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Pre-orders" };
@@ -14,7 +13,7 @@ export const metadata: Metadata = { title: "Pre-orders" };
 export default async function Preorders({ searchParams }: PageProps<"/admin/preorders">) {
   const params = await searchParams;
   const { db } = await requirePermission("preorders.manage", "/admin/preorders");
-  const result = paginate(await outstandingPreorders(db), params.page);
+  const result = paginate(await outstanding(db), params.page);
   const box = "h-11 rounded-control border border-input bg-surface px-3 text-base";
 
   return (

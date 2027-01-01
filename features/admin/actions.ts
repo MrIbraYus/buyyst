@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { Result } from "@/features/auth/result";
-import { forgetCatalogue } from "@/features/catalogue/queries";
+import { forgetCatalogue, productsChanged, rereadShop } from "@/features/catalogue/queries";
 import * as orders from "@/features/orders/service";
 import { requirePermission } from "@/lib/auth";
 import { destroyImage, ownImage, uploadTicket, type UploadTicket } from "@/lib/cloudinary";
@@ -25,11 +25,23 @@ async function fresh() {
 const invalid: Result = { ok: false, message: "Check what you entered and try again." };
 const sentence = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
 
+/** An order changes only stock and dates, which mark themselves: the rest of the shop's saved copy still holds. */
+async function ordersFresh() {
+  rereadShop();
+  revalidatePath("/", "layout");
+}
+
+/** For products added or edited, none deleted: only those are read again. */
+async function productsFresh() {
+  await productsChanged();
+  revalidatePath("/", "layout");
+}
+
 /** Runs a change and turns a refusal into words for the screen. */
-async function attempt(work: () => Promise<string>): Promise<Result> {
+async function attempt(work: () => Promise<string>, after = fresh): Promise<Result> {
   try {
     const message = await work();
-    await fresh();
+    await after();
     return { ok: true, message };
   } catch (error) {
     if (error instanceof orders.Refusal) return { ok: false, message: sentence(error.message) };
@@ -60,7 +72,7 @@ export async function updateItems(orderId: string, _: Result | undefined, form: 
     .safeParse({ order: orderId, items: form.getAll("item"), status: form.get("status"), message: form.get("message") });
   if (!parsed.success) return { ok: false, message: "Tick at least one item." };
   const { order, items, status, message } = parsed.data;
-  return attempt(async () => { await orders.setItemStatus(db, user.id, order, items, status, message); return "Updated. The customer has been notified."; });
+  return attempt(async () => { await orders.setItemStatus(db, user.id, order, items, status, message); return "Updated. The customer has been notified."; }, ordersFresh);
 }
 
 export async function addNote(orderId: string, _: Result | undefined, form: FormData): Promise<Result> {
@@ -72,24 +84,25 @@ export async function addNote(orderId: string, _: Result | undefined, form: Form
     await db.runTransaction(async (tx) => {
       const notes = (await tx.get(ref)).data()?.order_notes;
       if (!notes) throw new orders.Refusal("order not found");
-      tx.update(ref, { order_notes: [...notes, { id: String(notes.length + 1), body: parsed.data.body, author_id: user.id, created_at: new Date().toISOString() }] });
+      const at = new Date().toISOString();
+      tx.update(ref, { order_notes: [...notes, { id: String(notes.length + 1), body: parsed.data.body, author_id: user.id, created_at: at }], updated_at: at });
     });
     return "Note added.";
-  });
+  }, ordersFresh);
 }
 
 export async function recordRefund(orderId: string, _: Result | undefined, form: FormData): Promise<Result> {
   const { db, user } = await staff("orders.manage", "/admin/orders");
   const amount = Math.round(Number(form.get("amount")) * 100);
   if (!docId.safeParse(orderId).success || !(amount > 0)) return { ok: false, message: "Enter the amount you refunded." };
-  return attempt(async () => { await orders.recordRefund(db, user.id, orderId, amount); return "Refund recorded."; });
+  return attempt(async () => { await orders.recordRefund(db, user.id, orderId, amount); return "Refund recorded."; }, ordersFresh);
 }
 
 export async function recordAgreedFee(orderId: string, _: Result | undefined, form: FormData): Promise<Result> {
   const { db, user } = await staff("orders.manage", "/admin/orders");
   const typed = String(form.get("amount") ?? "").trim();
   if (!docId.safeParse(orderId).success || !typed) return { ok: false, message: "Enter the fee you agreed." };
-  return attempt(async () => { await orders.recordAgreedFee(db, user.id, orderId, Math.round(Number(typed) * 100)); return "Fee recorded. The customer has been told."; });
+  return attempt(async () => { await orders.recordAgreedFee(db, user.id, orderId, Math.round(Number(typed) * 100)); return "Fee recorded. The customer has been told."; }, ordersFresh);
 }
 
 export async function receiveStock(variantId: string, _: Result | undefined, form: FormData): Promise<Result> {
@@ -99,7 +112,7 @@ export async function receiveStock(variantId: string, _: Result | undefined, for
   return attempt(async () => {
     const filled = await orders.receiveStock(db, user.id, parsed.data.variant, parsed.data.quantity);
     return `Recorded. ${filled} waiting ${filled === 1 ? "item was" : "items were"} filled.`;
-  });
+  }, ordersFresh);
 }
 
 export async function setPreorderDate(productId: string, _: Result | undefined, form: FormData): Promise<Result> {
@@ -111,7 +124,7 @@ export async function setPreorderDate(productId: string, _: Result | undefined, 
   return attempt(async () => {
     const told = await orders.setPreorderDate(db, user.id, product, from, to);
     return `Saved. ${told} waiting ${told === 1 ? "customer item" : "customer items"} told.`;
-  });
+  }, ordersFresh);
 }
 
 // ------------------------------------------------------------- delivery, pickup and contact details
@@ -190,7 +203,7 @@ export async function createProduct(values: unknown): Promise<Result> {
   if (!parsed.success) return firstError(parsed.error);
   if (parsed.data.images.some((i) => !ownImage(i.url))) return invalid;
   if (parsed.data.availability === "available" && parsed.data.quantity > 0) await staff("inventory.manage", "/admin/products");
-  const result = await attempt(async () => { await catalogue.createProduct(db, user.id, parsed.data); return "Product added."; });
+  const result = await attempt(async () => { await catalogue.createProduct(db, user.id, parsed.data); return "Product added."; }, parsed.data.new_category ? undefined : productsFresh);
   if (result.ok) redirect("/admin/products");
   return result;
 }
@@ -200,32 +213,32 @@ export async function saveProduct(id: string, values: unknown): Promise<Result> 
   const parsed = productSchema.safeParse(values);
   if (!parsed.success) return firstError(parsed.error);
   if (!docId.safeParse(id).success) return invalid;
-  return attempt(async () => { await catalogue.saveProduct(db, user.id, id, parsed.data); return "Product saved."; });
+  return attempt(async () => { await catalogue.saveProduct(db, user.id, id, parsed.data); return "Product saved."; }, productsFresh);
 }
 
 export async function saveVariant(productId: string, variantId: string | null, _: Result | undefined, form: FormData): Promise<Result> {
   const { db, user } = await staff("catalogue.manage", "/admin/products");
   const parsed = variantSchema.safeParse(fields(form));
   if (!parsed.success) return firstError(parsed.error);
-  return attempt(async () => { await catalogue.saveVariant(db, user.id, docId.parse(productId), variantId && docId.parse(variantId), parsed.data); return "Variant saved."; });
+  return attempt(async () => { await catalogue.saveVariant(db, user.id, docId.parse(productId), variantId && docId.parse(variantId), parsed.data); return "Variant saved."; }, productsFresh);
 }
 
 export async function adjustStock(variantId: string, _: Result | undefined, form: FormData): Promise<Result> {
   const { db, user } = await staff("inventory.manage", "/admin/inventory");
   const delta = Number(form.get("delta"));
-  return attempt(async () => { await orders.adjustStock(db, user.id, docId.parse(variantId), delta, String(form.get("reason") ?? "").slice(0, 200)); return "Stock updated."; });
+  return attempt(async () => { await orders.adjustStock(db, user.id, docId.parse(variantId), delta, String(form.get("reason") ?? "").slice(0, 200)); return "Stock updated."; }, productsFresh);
 }
 
 export async function addImage(productId: string, url: string, publicId: string): Promise<Result> {
   const { db } = await staff("catalogue.manage", "/admin/products");
   if (!ownImage(url)) return invalid;
-  return attempt(async () => { await catalogue.addImage(db, docId.parse(productId), url, publicId); return "Image added."; });
+  return attempt(async () => { await catalogue.addImage(db, docId.parse(productId), url, publicId); return "Image added."; }, productsFresh);
 }
 
 export async function editImage(productId: string, form: FormData) {
   const { db } = await staff("catalogue.manage", "/admin/products");
   await catalogue.editImage(db, docId.parse(productId), docId.parse(form.get("image")), z.enum(["up", "down", "remove"]).parse(form.get("edit")));
-  await fresh();
+  await productsFresh();
 }
 
 export async function bulkProducts(_: Result | undefined, form: FormData): Promise<Result> {
@@ -239,7 +252,7 @@ export async function bulkProducts(_: Result | undefined, form: FormData): Promi
     const done = parsed.data.ids.length - skipped;
     const changed = `${done} ${done === 1 ? "product" : "products"} updated.`;
     return skipped ? `${changed} ${skipped} not published: choose a category for them first.` : changed;
-  });
+  }, productsFresh);
 }
 
 export async function removeProduct(productId: string): Promise<Result> {

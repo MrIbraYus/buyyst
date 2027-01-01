@@ -171,7 +171,7 @@ if (apply) {
     for (const [ref, data, merge] of writes.slice(from, from + 400)) batch.set(ref, data, { merge });
     await batch.commit();
   }
-  await db.collection("meta").doc("catalogue").set({ version: `${Date.now()}` });
+  await db.collection("meta").doc("catalogue").set({ version: `${Date.now()}`, full: `${Date.now()}` });
   await db.collection("audit_logs").add({ actor_id: null, action: "catalogue.import", entity: "import", entity_id: "batch-03", detail: counts, created_at: now });
 }
 await db.collection("import_reports").doc("latest").set({ file: "Buyyst-Products-Batch-03.xlsx", applied: apply, created_at: now, counts, checks, issues: issues.slice(0, 500) });

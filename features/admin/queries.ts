@@ -1,6 +1,7 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import { outstandingPreorders } from "@/features/orders/service";
+import { waitingByVariant } from "@/features/orders/service";
+import { changedSince, readMark, savedCopy } from "@/lib/catalogue-cache";
 import { rows } from "@/lib/db";
 import type { Banner, Category, Order, Product, Variant, Zone } from "@/lib/types";
 
@@ -8,6 +9,9 @@ import type { Banner, Category, Order, Product, Variant, Zone } from "@/lib/type
 // When orders run into the many thousands, this is the place to move to indexed queries and counters.
 
 export const PER_PAGE = 10;
+
+/** What staff are still waiting to receive, from the saved orders. */
+export const outstanding = async (db: Firestore) => waitingByVariant(await listAllOrders(db));
 
 export function paginate<T>(items: T[], page: unknown) {
   const pages = Math.max(1, Math.ceil(items.length / PER_PAGE));
@@ -30,10 +34,15 @@ export const productStock = (p: Product): StockState => {
   return states.some((s) => s !== "ok") ? "low" : "ok";
 };
 
-export const listAllProducts = (db: Firestore) => rows<Product>(db.collection("products"));
+/** Every product, from the saved copy and whatever changed since. Staff always see the newest. */
+export const listAllProducts = async (db: Firestore) => savedCopy<Product[]>(db, "staff-products", await readMark(db),
+  () => rows<Product>(db.collection("products")), (old, since) => changedSince(db, "products", old, since));
 export const listAllCategories = async (db: Firestore) => (await rows<Category>(db.collection("categories"))).sort((a, b) => a.position - b.position || a.name.localeCompare(b.name));
 export const listAllBanners = async (db: Firestore) => (await rows<Banner>(db.collection("banners"))).sort((a, b) => a.position - b.position);
-export const listAllOrders = async (db: Firestore) => (await rows<Order>(db.collection("orders"))).sort((a, b) => b.created_at.localeCompare(a.created_at));
+/** Orders are never deleted and every change stamps `updated_at`, so only those changed since the saved copy are read. */
+export const listAllOrders = async (db: Firestore) => (await savedCopy<Order[]>(db, "staff-orders", `${crypto.randomUUID()}|orders`,
+  () => rows<Order>(db.collection("orders")), (old, since) => changedSince(db, "orders", old, since)))
+  .sort((a, b) => b.created_at.localeCompare(a.created_at));
 
 type Params = Record<string, string | string[] | undefined>;
 const one = (params: Params, key: string) => (typeof params[key] === "string" ? (params[key] as string).trim() : "");
@@ -94,9 +103,10 @@ export function dailySales(orders: Order[], days: number, now = new Date()) {
 }
 
 export async function dashboard(db: Firestore) {
-  const [products, orders, waiting, conversations] = await Promise.all([
-    listAllProducts(db), listAllOrders(db), outstandingPreorders(db), db.collection("support_conversations").where("staff_unread", "==", true).get(),
+  const [products, orders, conversations] = await Promise.all([
+    listAllProducts(db), listAllOrders(db), db.collection("support_conversations").where("staff_unread", "==", true).get(),
   ]);
+  const waiting = waitingByVariant(orders);
   const live = products.filter((p) => p.status !== "archived");
   const count = <T>(items: T[], test: (item: T) => boolean) => items.filter(test).length;
   return {

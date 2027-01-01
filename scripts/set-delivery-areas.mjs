@@ -65,7 +65,7 @@ if (!apply) console.log("Nothing written. Add --apply to write.");
 else if (writes.length) {
   const batch = db.batch();
   for (const [ref, data] of writes) batch.set(ref, data, { merge: true });
-  batch.set(db.collection("meta").doc("catalogue"), { version: String(Date.now()) });
+  batch.set(db.collection("meta").doc("catalogue"), { version: String(Date.now()), full: String(Date.now()) });
   batch.set(db.collection("audit_logs").doc(), { actor_id: null, action: "delivery.import", entity: "delivery_zones", entity_id: "many", detail: count, created_at: now });
   await batch.commit();
   console.log("Written.");

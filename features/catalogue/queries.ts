@@ -4,7 +4,8 @@ import { INFO_PAGES, UPDATED } from "@/features/content/pages";
 import { applyText, type PolicyText } from "@/features/content/text";
 import { publicBusiness, type BusinessSettings } from "@/lib/business";
 import { deliveryBadge, FREE_GROUP, isOtherArea, type DeliveryRates } from "@/lib/delivery";
-import { cacheByMark, catalogueMark, newMark } from "@/lib/catalogue-cache";
+import type { Firestore } from "firebase-admin/firestore";
+import { cacheByMark, catalogueMark, changedSince, newMark, readMark, savedCopy, stockMark } from "@/lib/catalogue-cache";
 import { rows } from "@/lib/db";
 import { firebase } from "@/lib/firebase";
 import { day } from "@/lib/format";
@@ -24,16 +25,23 @@ const forShop = (p: Product, freeAreas: boolean) => ({
 });
 export type ProductCardData = ReturnType<typeof forShop>;
 
-const CHECK = process.env.NODE_ENV === "test" ? 0 : 30_000;
+const CHECK = process.env.NODE_ENV === "test" ? 0 : 60_000;
 const KEEP = process.env.NODE_ENV === "test" ? 0 : 60 * 60_000;
 const held = globalThis as unknown as { shopCache?: ReturnType<typeof cacheByMark> };
 const cached = () => (held.shopCache ??= cacheByMark(async () => {
   const fb = firebase();
-  return fb ? String((await catalogueMark(fb.db).get()).data()?.version ?? "") : "";
+  return fb ? readMark(fb.db) : "";
 }, CHECK, KEEP));
 
 /** Keeps a read until something changes, so that moving between pages does not fetch the whole catalogue again. */
-const remember = <T>(key: string, read: () => Promise<T>) => cached().read(key, read);
+const remember = <T>(key: string, read: (mark: string) => Promise<T>) => cached().read(key, read);
+
+/** As `remember`, and also saved as one copy that a newly started server reads in place of every document. */
+const kept = <T>(db: Firestore, key: string, build: () => Promise<T>, patch?: (old: T, since: string) => Promise<T>) =>
+  remember(key, (mark) => savedCopy(db, key, mark, build, patch));
+
+/** Drops what this server holds, after a change that has already left its own mark. */
+export const rereadShop = () => held.shopCache?.clear();
 
 /** Called after anything staff change that shoppers see. */
 export async function forgetCatalogue() {
@@ -43,22 +51,33 @@ export async function forgetCatalogue() {
   if (fb) await catalogueMark(fb.db).set(newMark()).catch((error) => console.error("Catalogue mark not saved", error));
 }
 
+/** Called after staff change products but delete none: only those are read again. */
+export async function productsChanged() {
+  held.shopCache?.clear();
+  const fb = firebase();
+  if (fb) await catalogueMark(fb.db).set(stockMark(), { merge: true }).catch((error) => console.error("Catalogue mark not saved", error));
+}
+
+/** Delivery areas, pickup points and rates, as stored. */
+export const readPlaces = (db: Firestore) => Promise.all([rows<Zone>(db.collection("delivery_zones")), rows<Pickup>(db.collection("pickup_locations")),
+  db.collection("settings").doc("delivery").get().then((s) => (s.data() ?? {}) as DeliveryRates)]);
+
 /** Right for a single shop's catalogue; a very large one would need a search service. */
+const savedProducts = (db: Firestore) => kept<Product[]>(db, "products",
+  () => rows<Product>(db.collection("products").where("status", "==", "published")),
+  (old, since) => changedSince(db, "products", old, since, (p) => p.status === "published"));
+
 const published = cache(async () => {
   const fb = firebase();
-  return fb ? remember("products", async () => {
-    const [products, free] = await Promise.all([
-      rows<Product>(fb.db.collection("products").where("status", "==", "published")),
-      fb.db.collection("delivery_zones").where("free_zone", "==", FREE_GROUP).get(),
-    ]);
-    const freeAreas = free.docs.some((d) => (d.data() as Zone).is_active);
-    return products.map((p) => forShop(p, freeAreas));
-  }) : [];
+  if (!fb) return [];
+  const [products, { zones }] = await Promise.all([savedProducts(fb.db), getFulfilment()]);
+  const freeAreas = zones.some((z) => z.free_zone === FREE_GROUP);
+  return products.map((p) => forShop(p, freeAreas));
 });
 
 const allCategories = cache(async () => {
   const fb = firebase();
-  return fb ? remember("categories", async () => (await rows<Category>(fb.db.collection("categories"))).filter((c) => c.is_active && !c.archived_at)) : [];
+  return fb ? kept(fb.db, "categories", async () => (await rows<Category>(fb.db.collection("categories"))).filter((c) => c.is_active && !c.archived_at)) : [];
 });
 
 export async function listProducts(params: Partial<ShopParams>, size = PAGE_SIZE) {
@@ -92,7 +111,7 @@ export async function listBanners() {
   const fb = firebase();
   if (!fb) return [];
   const now = new Date().toISOString();
-  return (await remember("banners", () => rows<Banner>(fb.db.collection("banners"))))
+  return (await kept(fb.db, "banners", () => rows<Banner>(fb.db.collection("banners"))))
     .filter((b) => b.is_active && (!b.starts_at || b.starts_at <= now) && (!b.ends_at || b.ends_at > now))
     .sort((a, b) => a.position - b.position);
 }
@@ -123,8 +142,7 @@ export const getInfoPage = cache(async (slug: string) => {
 export async function getFulfilment() {
   const fb = firebase();
   if (!fb) return { zones: [], pickups: [], rates: {} as DeliveryRates };
-  const [zones, pickups, rates] = await remember("fulfilment", () => Promise.all([rows<Zone>(fb.db.collection("delivery_zones")), rows<Pickup>(fb.db.collection("pickup_locations")),
-    fb.db.collection("settings").doc("delivery").get().then((s) => (s.data() ?? {}) as DeliveryRates)]));
+  const [zones, pickups, rates] = await kept(fb.db, "fulfilment", () => readPlaces(fb.db));
   // "Other area" entries close their region's list.
   const last = (z: Zone) => Number(isOtherArea(z.name));
   return {
@@ -137,7 +155,7 @@ export async function getFulfilment() {
 export async function listFaqs() {
   const fb = firebase();
   if (!fb) return [];
-  return (await rows<Faq>(fb.db.collection("faqs").where("is_published", "==", true))).sort((a, b) => a.position - b.position);
+  return (await kept(fb.db, "faqs", () => rows<Faq>(fb.db.collection("faqs").where("is_published", "==", true)))).sort((a, b) => a.position - b.position);
 }
 
 export async function listProductsByIds(ids: string[]) {

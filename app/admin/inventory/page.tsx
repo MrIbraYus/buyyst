@@ -6,8 +6,7 @@ import { EmptyState } from "@/components/storefront/empty-state";
 import { Button } from "@/components/ui/button";
 import { adjustStock } from "@/features/admin/actions";
 import { card, control, Filters, PageHeader, Pager, Panel } from "@/features/admin/list";
-import { free, listAllProducts, paginate, stockState } from "@/features/admin/queries";
-import { outstandingPreorders } from "@/features/orders/service";
+import { free, listAllProducts, outstanding, paginate, stockState } from "@/features/admin/queries";
 import { requirePermission } from "@/lib/auth";
 import { rows } from "@/lib/db";
 import { moment } from "@/lib/format";
@@ -21,7 +20,7 @@ export default async function Inventory({ searchParams }: PageProps<"/admin/inve
   const chosen = typeof params.variant === "string" ? params.variant : "";
   const q = typeof params.q === "string" ? params.q.trim().toLowerCase() : "";
   const [products, waiting, movements] = await Promise.all([
-    listAllProducts(db), outstandingPreorders(db),
+    listAllProducts(db), outstanding(db),
     rows<Movement>(chosen ? db.collection("inventory_movements").where("variant_id", "==", chosen) : db.collection("inventory_movements").orderBy("created_at", "desc").limit(100)),
   ]);
   const demand = new Map(waiting.map((w) => [w.variant_id, w.waiting]));

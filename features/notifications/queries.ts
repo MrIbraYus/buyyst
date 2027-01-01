@@ -8,5 +8,7 @@ export async function customerNotifications(db: Firestore, userId: string) {
   return found.sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 100);
 }
 
-export const unreadNotifications = (db: Firestore, userId: string) =>
-  rows<Notification>(db.collection("notifications").where("user_id", "==", userId).where("read_at", "==", null));
+const unread = (db: Firestore, userId: string) => db.collection("notifications").where("user_id", "==", userId).where("read_at", "==", null);
+export const unreadNotifications = (db: Firestore, userId: string) => rows<Notification>(unread(db, userId));
+/** Counted by the database, which costs one read however many there are. */
+export const countUnread = async (db: Firestore, userId: string) => (await unread(db, userId).count().get()).data().count;

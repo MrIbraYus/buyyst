@@ -57,6 +57,8 @@ async function readDatabase() {
   const { db, auth } = await firebaseAdmin();
   const collections = {};
   for (const collection of await db.listCollections()) {
+    // Made from the other collections whenever the shop needs it.
+    if (collection.id === "shop_cache") continue;
     collections[collection.id] = Object.fromEntries((await collection.get()).docs.map((d) => [d.id, d.data()]));
   }
   const users = [];

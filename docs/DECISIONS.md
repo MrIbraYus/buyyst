@@ -35,3 +35,18 @@ One delivery charge per order from `lib/delivery.ts`, shown at checkout and reca
 - An address is recipient, region, area (from the delivery list) and house or street (owner, 2027-01-01). Checkout uses that area.
 - Super Admin sees every account under Users and sets its role; nobody changes their own.
 - The home page reshuffles its products every three hours (owner, 2027-01-01). New arrivals come from the newest sixty.
+
+## 2027-01-01 Saved copy of the shop (database reads)
+
+The free database plan ran out of daily reads. What shoppers see is now also saved in `shop_cache` (`lib/catalogue-cache.ts`), so a newly started server reads a few documents, not the whole catalogue.
+
+- A staff change to the shop writes `newMark()` and the copy is made again.
+- A sale or stock movement writes `stockMark()`; only products with a newer `updated_at` are read. Any new code that changes a product must set `updated_at` and leave one of the two marks.
+- The copy is also remade after six hours. Scripts that write shop data set `meta/catalogue` to a new `version` and `full`.
+- Not covered: staff screens and account pages still read their collections directly.
+
+Also: staff product, order and delivery lists use saved copies (`staff-products`, `staff-orders`, `fulfilment`); every order write must set `updated_at`. The header counts unread notifications with `count()`. The 2-minute check reads `latest_note` on the account, written by `notify`.
+
+## 2027-01-01 Temporary database `buyyst-temp2`
+
+The earlier projects hit their daily limit. The shop data (not accounts, orders or carts) was loaded into `buyyst-temp2` from the 13:24 UTC backup. Google sign-in is off there (`NEXT_PUBLIC_GOOGLE_AUTH=false`). Anything added there will not appear in the main database after switching back.

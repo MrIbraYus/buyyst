@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
-import { unreadNotifications } from "@/features/notifications/queries";
+import { countUnread } from "@/features/notifications/queries";
 import { firebase } from "./firebase";
 import { ROLE_PERMISSIONS, type Permission } from "./roles";
 import { sessionCookie } from "./session";
@@ -47,5 +47,5 @@ export async function requirePermission(permission: Permission, next: string) {
 export const unreadCount = cache(async () => {
   const session = await getSession();
   if (!session) return 0;
-  return (await unreadNotifications(session.db, session.user.id)).length;
+  return countUnread(session.db, session.user.id);
 });

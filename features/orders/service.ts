@@ -6,7 +6,7 @@ import { isOtherArea, quoteDelivery, type DeliveryLine } from "@/lib/delivery";
 import { productIdOf } from "@/lib/ids";
 import { ENUMS, type Address, type FulfilmentStatus, type Notification, type Order, type OrderItem, type Pickup, type Product, type Profile, type Zone } from "@/lib/types";
 import { canMove } from "./status";
-import { catalogueMark, newMark } from "@/lib/catalogue-cache";
+import { catalogueMark, stockMark } from "@/lib/catalogue-cache";
 
 /** A message meant to be shown to the person. */
 export class Refusal extends Error {}
@@ -22,8 +22,11 @@ type Note = Pick<Notification, "user_id" | "type" | "title" | "body" | "href"> &
 /** One event produces one notification, however many times it is processed. */
 export async function notify(db: Firestore, notes: Note[]) {
   for (const { key, ...note } of notes) {
-    await db.collection("notifications").doc(key.replace(/\//g, "-")).create({ ...note, read_at: null, created_at: now() })
-      .catch((error: { code?: number }) => { if (error.code !== 6) throw error; }); // 6: already exists
+    const created_at = now();
+    const added = await db.collection("notifications").doc(key.replace(/\//g, "-")).create({ ...note, read_at: null, created_at })
+      .then(() => true, (error: { code?: number }) => { if (error.code !== 6) throw error; return false; }); // 6: already exists
+    // Kept on the account, so that looking for something new costs nothing beyond reading the account.
+    if (added) await db.collection("users").doc(note.user_id).update({ latest_note: { title: note.title, created_at } }).catch(() => {});
   }
 }
 
@@ -56,7 +59,7 @@ async function stockBook(db: Firestore, tx: Transaction, variantIds: string[]) {
     save() {
       const moved = [...found.values()].filter((entry) => entry.changed);
       for (const { ref, product } of moved) tx.update(ref, { product_variants: product.product_variants, updated_at: now() });
-      if (moved.length) tx.set(catalogueMark(db), newMark()); // shoppers see the new stock
+      if (moved.length) tx.set(catalogueMark(db), stockMark(), { merge: true }); // shoppers see the new stock
     },
   };
 }
@@ -456,6 +459,7 @@ export async function setPreorderDate(db: Firestore, actorId: string, productId:
     if (!(await tx.get(ref)).exists) refuse("product not found");
     const paid = await tx.get(db.collection("orders").where("payment_status", "==", "paid"));
     tx.update(ref, { ready_from: from, ready_to: to || from, updated_at: now() });
+    tx.set(catalogueMark(db), stockMark(), { merge: true });
     const affected: { order: Order; item: OrderItem }[] = [];
     for (const d of paid.docs) {
       const order = { ...(d.data() as Order), id: d.id };
@@ -485,15 +489,19 @@ export type Waiting = {
 /** What staff are still waiting to receive. */
 export async function outstandingPreorders(db: Firestore): Promise<Waiting[]> {
   const paid = await db.collection("orders").where("payment_status", "==", "paid").get();
+  return waitingByVariant(paid.docs.map((d) => ({ ...(d.data() as Order), id: d.id })));
+}
+
+export function waitingByVariant(orders: Order[]): Waiting[] {
   const byVariant = new Map<string, Waiting & { ids: Set<string> }>();
-  for (const d of paid.docs) {
-    const order = d.data() as Order;
+  for (const order of orders) {
+    if (order.payment_status !== "paid") continue;
     for (const i of order.order_items) {
       if (!waiting(order, i)) continue;
       const entry = byVariant.get(i.variant_id) ?? { variant_id: i.variant_id, product_id: i.product_id, product_name: i.product_name, sku: i.sku, waiting: 0, orders: 0, ready_from: i.ready_from, ready_to: i.ready_to, customers: [], ids: new Set<string>() };
-      entry.customers.push({ order_id: d.id, reference: order.reference, name: order.contact_name, quantity: i.quantity, allocated: i.allocated_quantity });
+      entry.customers.push({ order_id: order.id, reference: order.reference, name: order.contact_name, quantity: i.quantity, allocated: i.allocated_quantity });
       entry.waiting += i.quantity - i.allocated_quantity;
-      entry.ids.add(d.id);
+      entry.ids.add(order.id);
       byVariant.set(i.variant_id, entry);
     }
   }

@@ -45,6 +45,7 @@ export function fakeFirestore() {
     where(field: string, op: string, value: unknown) { return new Query(this.name, [...this.filters, [field, op, value]], this.sort, this.max); }
     orderBy(field: string, direction = "asc") { return new Query(this.name, this.filters, [field, direction], this.max); }
     limit(n: number) { return new Query(this.name, this.filters, this.sort, n); }
+    count() { return { get: async () => { const { size } = await this.get(); return { data: () => ({ count: size }) }; } }; }
     async get() {
       let found = [...table(this.name)].filter(([, d]) => this.filters.every((f) => matches(d, f)));
       if (this.sort) {
