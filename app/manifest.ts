@@ -6,10 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: BUSINESS.name, short_name: BUSINESS.name, description: "Shop available and pre-order products across Ghana.",
     id: "/", start_url: "/", display: "standalone", orientation: "portrait", background_color: "#fcfbf7", theme_color: "#fcfbf7",
-    icons: [
-      { src: "/brand/app-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
-      { src: "/brand/app-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
-      { src: "/icon.png", sizes: "192x192", type: "image/png" },
-    ],
+    // Full squares with the mark well inside, so a phone can round or circle them without cutting it.
+    icons: [192, 512].flatMap((size) => (["any", "maskable"] as const).map((purpose) => ({ src: `/brand/app-icon-${size}.png`, sizes: `${size}x${size}`, type: "image/png", purpose }))),
   };
 }
