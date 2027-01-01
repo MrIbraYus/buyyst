@@ -9,6 +9,8 @@ const config: NextConfig = {
     imageSizes: [64, 96, 128, 256],
   },
   poweredByHeader: false,
+  // A page just visited opens again from memory for 30 seconds. Saving anything through a form clears it.
+  experimental: { staleTimes: { dynamic: 30 } },
   turbopack: { root: import.meta.dirname },
   async headers() {
     return [{ source: "/:path*", headers: [

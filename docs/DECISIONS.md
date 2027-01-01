@@ -13,3 +13,12 @@ Newest last. Do not reopen these unless circumstances change.
 
 ## 2027-01-01: fewer database reads
 The shop keeps the catalogue in memory and re-reads it only when `meta/catalogue` changes (checked every 30 s) or after an hour. Staff changes and stock movements write that mark.
+
+## 2027-01-01: phones behave like an app (owner's request)
+Zoom, bounce and pull-to-refresh are off on touch screens; product pictures zoom only in the full-screen view. The home page shows four products per grid on phones and a compact footer. The shop has a web app manifest, so it can be added to a home screen. Trade-off: people who rely on pinch zoom cannot magnify text.
+
+## 2027-01-01: speed and reloads
+Search, shop filters and order search use `next/form`, so they no longer reload the page. Visited pages are reused for 30 seconds (`staleTimes`, cleared by any save), storefront pages show a loading skeleton at once, and the browser connects to Cloudinary early.
+
+## 2027-01-01: footer, categories, shop heading (owner's requests)
+Footer has a curved lime-lined top, a WhatsApp help strip, three badges and a faint bag mark; the home "Need help?" section was removed as a duplicate. Home categories show six icons to a line on phones without names (names stay for screen readers). The shop no longer shows a product count.

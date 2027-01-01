@@ -39,10 +39,11 @@ export function ProductCard({ product, sizes = GRID, eager }: { product: Product
   );
 }
 
-export function ProductGrid({ products, eager = 0 }: { products: ProductCardData[]; eager?: number }) {
+/** `phone` is how many a phone shows, so that a long page stays short; "See all" leads to the rest. */
+export function ProductGrid({ products, eager = 0, phone }: { products: ProductCardData[]; eager?: number; phone?: number }) {
   return (
     <ul className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 lg:grid-cols-4">
-      {products.map((p, i) => <li key={p.id}><ProductCard product={p} eager={i < eager} /></li>)}
+      {products.map((p, i) => <li key={p.id} className={phone && i >= phone ? "max-sm:hidden" : undefined}><ProductCard product={p} eager={i < eager} /></li>)}
     </ul>
   );
 }

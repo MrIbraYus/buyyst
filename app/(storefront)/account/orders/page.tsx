@@ -20,7 +20,7 @@ export default async function Orders({ searchParams }: PageProps<"/account/order
   return (
     <>
       <h1 className="mb-4 text-2xl font-bold text-heading">My orders</h1>
-      <OrderFilter q={q} status={status} options={Object.entries(FULFILMENT_LABEL)} placeholder="Order number or product" />
+      <OrderFilter action="/account/orders" q={q} status={status} options={Object.entries(FULFILMENT_LABEL)} placeholder="Order number or product" />
       {orders.length ? <OrderList orders={orders} base="/account/orders" />
         : <EmptyState title={data.length ? "No orders match" : "No orders yet"}><Link href={data.length ? "/account/orders" : "/shop"} className="font-semibold underline">{data.length ? "Clear the search" : "Browse the shop"}</Link></EmptyState>}
     </>

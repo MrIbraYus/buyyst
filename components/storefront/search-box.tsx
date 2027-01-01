@@ -1,11 +1,12 @@
 "use client";
+import Form from "next/form";
 import Link from "next/link";
 import { Search } from "lucide-react";
 import { useEffect, useState } from "react";
 
 type Hit = { name: string; slug: string };
 
-/** A plain search form, with suggestions added when scripts run. */
+/** Searches without reloading the page (and as a plain form without scripts), with suggestions added when scripts run. */
 export function SearchBox() {
   const [term, setTerm] = useState("");
   const [found, setFound] = useState<{ term: string; hits: Hit[] }>({ term: "", hits: [] });
@@ -27,7 +28,7 @@ export function SearchBox() {
   const hits = found.term === term.trim() ? found.hits : [];
 
   return (
-    <form action="/shop" role="search" className="relative w-full" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}
+    <Form action="/shop" role="search" className="relative w-full" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}
       onKeyDown={(e) => e.key === "Escape" && setOpen(false)} onSubmit={() => setOpen(false)}>
       <Search aria-hidden className="pointer-events-none absolute top-3.5 left-4 size-5 text-muted-foreground" />
       <input type="search" name="q" value={term} maxLength={80} autoComplete="off" aria-label="Search products" placeholder="Search Buyyst"
@@ -42,6 +43,6 @@ export function SearchBox() {
           ))}
         </ul>
       )}
-    </form>
+    </Form>
   );
 }

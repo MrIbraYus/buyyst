@@ -98,6 +98,8 @@ export function ProductView({ product, images, variants, ready, whatsapp, wished
           onClick={(e) => {
             // The end of a swipe is not a press.
             if (swiped.current) { swiped.current = false; return; }
+            // A tap on a phone opens the picture; zooming is a second, deliberate tap there.
+            if (window.matchMedia("(pointer: coarse)").matches) { setFull(true); return; }
             const box = e.currentTarget.getBoundingClientRect();
             // A keyboard "click" has no position, so zoom to the middle.
             setZoom(zoom ? null : e.detail ? `${((e.clientX - box.left) / box.width) * 100}% ${((e.clientY - box.top) / box.height) * 100}%` : "50% 50%");
@@ -116,11 +118,17 @@ export function ProductView({ product, images, variants, ready, whatsapp, wished
         )}
         </div>
         {full && image && (
-          <dialog ref={dialog} aria-label={`${product.name} pictures`} onClose={() => setFull(false)}
+          <dialog ref={dialog} aria-label={`${product.name} pictures`} onClose={() => { setFull(false); setZoom(null); }}
             onKeyDown={(e) => { if (images.length > 1 && e.key === "ArrowLeft") step(-1); if (images.length > 1 && e.key === "ArrowRight") step(1); }}
             className="m-0 h-dvh max-h-none w-screen max-w-none animate-fade bg-background text-foreground">
-            <div className="relative h-full touch-pan-y select-none" {...swipe}>
-              <Image key={image.id} draggable={false} src={image.url} alt={image.alt || product.name} fill sizes="100vw" className="animate-fade object-contain" />
+            <div className="relative h-full touch-pan-y overflow-hidden select-none" {...swipe}
+              onClick={(e) => {
+                if (swiped.current) { swiped.current = false; return; }
+                const box = e.currentTarget.getBoundingClientRect();
+                setZoom(zoom ? null : `${((e.clientX - box.left) / box.width) * 100}% ${((e.clientY - box.top) / box.height) * 100}%`);
+              }}>
+              <Image key={image.id} draggable={false} src={image.url} alt={image.alt || product.name} fill sizes={zoom ? "250vw" : "100vw"}
+                className="animate-fade object-contain transition-transform duration-300 ease-brand" style={{ transformOrigin: zoom ?? "center", transform: zoom ? "scale(2.2)" : undefined }} />
             </div>
             <Button type="button" variant="outline" size="icon" aria-label="Close" autoFocus onClick={() => dialog.current?.close()} className="absolute top-3 right-3"><X /></Button>
             {images.length > 1 && (

@@ -1,14 +1,13 @@
 import Image from "next/image";
 import Link from "next/link";
-import { BadgeCheck, Banknote, MapPin, MessageCircle, PhoneCall, Truck } from "lucide-react";
+import { BadgeCheck, Banknote, MapPin, PhoneCall, Truck } from "lucide-react";
 import { BannerCarousel } from "@/components/storefront/banner-carousel";
 import { CategoryTiles } from "@/components/storefront/category-tiles";
 import { EmptyState } from "@/components/storefront/empty-state";
 import { ProductCard, ProductGrid } from "@/components/storefront/product-card";
 import { Section } from "@/components/storefront/section";
 import { Button } from "@/components/ui/button";
-import { getBusiness, listBanners, listCategories, listProducts, type ProductCardData } from "@/features/catalogue/queries";
-import { whatsappLink } from "@/lib/format";
+import { listBanners, listCategories, listProducts, type ProductCardData } from "@/features/catalogue/queries";
 
 /** A swipeable row, used where a grid would repeat the section above. */
 function Rail({ products }: { products: ProductCardData[] }) {
@@ -26,10 +25,10 @@ const REASONS = [
 ];
 
 export default async function Home() {
-  const [banners, categories, available, preorders, featured, latest, offers, contact] = await Promise.all([
+  const [banners, categories, available, preorders, featured, latest, offers] = await Promise.all([
     listBanners(), listCategories(),
     listProducts({ availability: "available" }, 8), listProducts({ availability: "preorder" }, 8),
-    listProducts({ featured: "1" }, 3), listProducts({}, 10), listProducts({ offers: "1" }, 8), getBusiness(),
+    listProducts({ featured: "1" }, 3), listProducts({}, 10), listProducts({ offers: "1" }, 8),
   ]);
 
   return (
@@ -48,13 +47,13 @@ export default async function Home() {
         )}
       </div>
 
-      {categories.length > 0 && <Section title="Categories" href="/categories" className="mt-8"><CategoryTiles categories={categories} /></Section>}
+      {categories.length > 0 && <Section title="Categories" href="/categories" className="mt-8"><CategoryTiles categories={categories} iconsOnPhone /></Section>}
 
       {latest.total === 0 && (
         <Section title="Products"><EmptyState title="No products listed yet">Check back soon, or ask us what is on the way.</EmptyState></Section>
       )}
 
-      {available.total > 0 && <Section title="Available now" href="/shop?availability=available"><ProductGrid products={available.products} /></Section>}
+      {available.total > 0 && <Section title="Available now" href="/shop?availability=available"><ProductGrid products={available.products} phone={4} /></Section>}
 
       {preorders.total > 0 && (
         <div className="mt-12 bg-muted py-8">
@@ -77,11 +76,11 @@ export default async function Home() {
 
       {offers.total > 0 && (
         <div className="mt-12 bg-tangerine/20 py-8">
-          <Section title="Special offers" href="/shop?offers=1" className="mt-0"><ProductGrid products={offers.products} /></Section>
+          <Section title="Special offers" href="/shop?offers=1" className="mt-0"><ProductGrid products={offers.products} phone={4} /></Section>
         </div>
       )}
 
-      <Section title="Why shop with Buyyst?">
+      <Section title="Why shop with Buyyst?" className="max-md:hidden">
         <ul className="grid gap-px overflow-hidden rounded-card border bg-border md:grid-cols-3">
           {REASONS.map(({ icon: Icon, title, body }) => (
             <li key={title} className="bg-surface p-6">
@@ -93,23 +92,13 @@ export default async function Home() {
         </ul>
       </Section>
 
-      <Section title="Delivery across Ghana">
+      <Section title="Delivery across Ghana" className="max-md:hidden">
         <div className="grid gap-6 rounded-card bg-ice p-6 text-forest md:grid-cols-[1fr_auto] md:items-center md:p-10">
           <ul className="space-y-3 text-sm md:text-base">
             <li className="flex gap-3"><Truck aria-hidden className="size-5 shrink-0" />Nationwide delivery, arranged with you by phone.</li>
             <li className="flex gap-3"><MapPin aria-hidden className="size-5 shrink-0" />Collect from a pickup point where one is listed.</li>
           </ul>
           <Button asChild><Link href="/info/delivery">Delivery and pickup</Link></Button>
-        </div>
-      </Section>
-
-      <Section title="Need help?">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Link href="/faq" className="rounded-card border bg-surface p-6"><h3 className="font-bold">Frequently asked questions</h3><p className="mt-1 text-sm text-muted-foreground">Orders, pre-orders, delivery and payments.</p></Link>
-          <a href={whatsappLink(contact.whatsapp)} target="_blank" rel="noreferrer" className="flex items-center gap-4 rounded-card bg-forest p-6 text-lace">
-            <MessageCircle aria-hidden className="size-8 shrink-0 text-lime" />
-            <span><span className="block font-display font-bold">Chat on WhatsApp</span><span className="text-sm">Ask about a product or an order.</span></span>
-          </a>
         </div>
       </Section>
     </>

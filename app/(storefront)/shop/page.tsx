@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Form from "next/form";
 import Link from "next/link";
 import { SlidersHorizontal } from "lucide-react";
 import { EmptyState } from "@/components/storefront/empty-state";
@@ -30,14 +31,13 @@ export default async function Shop({ searchParams }: PageProps<"/shop">) {
   return (
     <div className="mx-auto max-w-6xl px-4 pt-6">
       <h1 className="text-2xl font-bold text-heading">{title}</h1>
-      <p className="mt-1 text-sm text-muted-foreground">{total} {total === 1 ? "product" : "products"}</p>
 
       <details className="group mt-4 rounded-card border bg-surface">
         <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 font-semibold">
           <SlidersHorizontal aria-hidden className="size-5" /> Filter and sort{filtered > 0 && ` (${filtered})`}
         </summary>
         {/* The key resets the fields when a link changes the filters. */}
-        <form key={JSON.stringify(params)} action="/shop" className="grid gap-4 border-t p-4 sm:grid-cols-2 lg:grid-cols-5">
+        <Form key={JSON.stringify(params)} action="/shop" className="grid gap-4 border-t p-4 sm:grid-cols-2 lg:grid-cols-5">
           {params.q && <input type="hidden" name="q" value={params.q} />}
           {params.offers && <input type="hidden" name="offers" value="1" />}
           {params.featured && <input type="hidden" name="featured" value="1" />}
@@ -65,7 +65,7 @@ export default async function Shop({ searchParams }: PageProps<"/shop">) {
             <Button type="submit" className="flex-1">Apply</Button>
             <Button asChild variant="outline"><Link href="/shop">Clear</Link></Button>
           </div>
-        </form>
+        </Form>
       </details>
 
       <div className="mt-6">

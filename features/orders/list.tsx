@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { ItemPicture } from "./item-picture";
 import { cedis, day } from "@/lib/format";
@@ -29,17 +30,17 @@ export function OrderList({ orders, base }: { orders: Order[]; base: string }) {
   );
 }
 
-/** Search box and status filter that work without scripts. */
-export function OrderFilter({ q, status, options, placeholder }: { q: string; status: string; options: [string, string][]; placeholder: string }) {
+/** Search box and status filter: no page reload, and they still work without scripts. */
+export function OrderFilter({ action, q, status, options, placeholder }: { action: string; q: string; status: string; options: [string, string][]; placeholder: string }) {
   const box = "h-11 rounded-control border border-input bg-surface px-3 text-base";
   return (
-    <form className="mb-4 flex flex-wrap gap-2">
+    <Form action={action} className="mb-4 flex flex-wrap gap-2">
       <input type="search" name="q" defaultValue={q} placeholder={placeholder} aria-label={placeholder} className={`${box} min-w-0 flex-1`} />
       <select name="status" defaultValue={status} aria-label="Status" className={box}>
         <option value="">All statuses</option>
         {options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select>
       <button className="h-11 rounded-full bg-primary px-5 font-semibold text-primary-foreground">Search</button>
-    </form>
+    </Form>
   );
 }
