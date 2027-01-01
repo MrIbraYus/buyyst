@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import { Check, Mail, MessageCircle, Phone, ShieldCheck } from "lucide-react";
+import { Check, Mail, MapPin, MessageCircle, Phone, ShieldCheck } from "lucide-react";
 import { PageHero, RelatedPages } from "@/components/storefront/info";
 import { getContact } from "@/features/catalogue/queries";
+import { BUSINESS } from "@/lib/business";
 import { phoneLabel, whatsappLink } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Contact", description: "Call or WhatsApp Buyyst about a product, an order, delivery or pickup." };
@@ -30,6 +31,13 @@ export default async function Contact() {
           </li>
         ))}
       </ul>
+      <section className="mt-3 flex flex-wrap items-center justify-between gap-4 rounded-card border bg-surface p-6">
+        <div>
+          <h2 className="flex items-center gap-2 text-lg font-bold text-heading"><MapPin aria-hidden className="size-5" />Business address</h2>
+          <address className="mt-2 text-sm not-italic">{BUSINESS.legalName}<br />{BUSINESS.address}</address>
+        </div>
+        <a href={BUSINESS.mapUrl} target="_blank" rel="noreferrer" className="py-2 text-sm font-semibold underline underline-offset-4">View on Google Maps</a>
+      </section>
       <div className="mt-8 grid gap-3 md:grid-cols-2">
         <section className="rounded-card border bg-surface p-6">
           <h2 className="text-lg font-bold text-heading">Have this ready</h2>

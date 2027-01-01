@@ -2,6 +2,8 @@
  * Wording of the information pages, taken from the business's "customer policies and FAQ" document.
  * State only what the business has confirmed; do not add promises, hours or addresses here.
  */
+import { BUSINESS } from "@/lib/business";
+
 export type InfoSection = { heading: string; body?: string[]; list?: string[] };
 export type InfoPage = {
   title: string;
@@ -18,7 +20,8 @@ export type InfoPage = {
 };
 
 export const UPDATED = "1 January 2027";
-const OPERATOR = "Buyyst Trading Limited operates the online shop under the trading name Buyyst.";
+const OPERATOR = `${BUSINESS.legalName}, a private company limited by shares, operates the online shop under the trading name ${BUSINESS.name}.`;
+const ADDRESS = `Business address: ${BUSINESS.address}.`;
 
 export const INFO_PAGES: Record<string, InfoPage> = {
   about: {
@@ -34,7 +37,7 @@ export const INFO_PAGES: Record<string, InfoPage> = {
     ],
     sections: [
       { heading: "What we sell", body: ["We sell clothing, footwear, bags and travel goods, electronics, beauty items, home products and accessories."] },
-      { heading: "Who runs the shop", body: [OPERATOR] },
+      { heading: "Who runs the shop", body: [OPERATOR, ADDRESS] },
       { heading: "Available now and pre-order", body: ["An item marked Available now is already in Ghana and can enter local order processing. A pre-order is one you pay for before it is ready for local fulfilment."] },
     ],
     related: ["delivery", "preorder-policy", "returns"],
@@ -131,7 +134,7 @@ export const INFO_PAGES: Record<string, InfoPage> = {
     intro: "The rules for placing an order with Buyyst.",
     facts: [{ value: "18+", text: "to place an order on your own" }, { value: "GH₵", text: "prices and payments in Ghana cedis" }, { value: "Full", text: "payment at checkout, unless a listing offers a deposit" }],
     sections: [
-      { heading: "Who you are buying from", body: [OPERATOR] },
+      { heading: "Who you are buying from", body: [OPERATOR, ADDRESS] },
       { heading: "Who can order", body: ["You must be 18 or older to place an order independently. Younger shoppers can browse and ask a parent or legal guardian to place the order for them.", "You can browse and add items to your cart as a guest. Sign in or create an account before paying."] },
       { heading: "Paying", body: ["Use an available Mobile Money or card option at checkout. We require full payment at checkout, including for pre-orders, unless a listing expressly offers a deposit option. We do not offer cash on delivery.", "Complete your order and payment through the Buyyst website, not on WhatsApp. Never share your Mobile Money PIN, password, card security code or one-time password."] },
       { heading: "When we may cancel an order", body: ["Where the law permits, we may cancel if:"], list: ["stock runs out or a supplier cannot fulfil the order", "a listing contains a genuine pricing error", "payment cannot be verified or we suspect fraud", "we cannot resolve a delivery, safety or contact issue"] },
@@ -144,7 +147,7 @@ export const INFO_PAGES: Record<string, InfoPage> = {
     title: "Privacy Policy", label: "Your information",
     intro: "What we do with the details you give us, and how to ask about them.",
     sections: [
-      { heading: "Who is responsible", body: [OPERATOR] },
+      { heading: "Who is responsible", body: [OPERATOR, ADDRESS] },
       { heading: "How we use your details", body: ["We use order and contact details to process purchases, arrange delivery or collection, and provide support."] },
       { heading: "Who we share them with", body: ["We share relevant details with payment and delivery providers as needed."] },
       { heading: "Records we keep", body: ["Some transaction records may need to be retained by law."] },
