@@ -26,7 +26,7 @@ async function Fulfilment() {
                 <ul className="divide-y border-t">
                   {areas.map((z) => (
                     <li key={z.id} className="flex justify-between gap-4 p-4 text-sm">
-                      <span><strong>{z.name}</strong>{z.estimated_period && <span className="block text-muted-foreground">{z.estimated_period}</span>}</span>
+                      <span><strong>{z.name}</strong>{z.free_zone && <span className="block">Free delivery on items marked for it</span>}{z.estimated_period && <span className="block text-muted-foreground">{z.estimated_period}</span>}</span>
                       <span className="shrink-0 font-semibold">{z.fee_minor === null ? "Fee arranged with you" : cedis(z.fee_minor)}</span>
                     </li>
                   ))}

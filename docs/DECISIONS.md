@@ -22,3 +22,6 @@ Search, shop filters and order search use `next/form`, so they no longer reload 
 
 ## 2027-01-01: footer, categories, shop heading (owner's requests)
 Footer has a curved lime-lined top, a WhatsApp help strip, three badges and a faint bag mark; the home "Need help?" section was removed as a duplicate. Home categories show six icons to a line on phones without names (names stay for screen readers). The shop no longer shows a product count.
+
+## 2027-01-01: delivery types and batch 3
+One delivery charge per order from `lib/delivery.ts`, shown at checkout and recalculated on the server. Products are Standard, Free in Kumasi or Custom minimum; areas can be in the "Kumasi core" free group; checkout never picks an area for the customer. Unknown fees are agreed and recorded by staff without altering payments. Batch imports: `node scripts/import-catalogue.mjs <folder>` (dry run), `--apply` after `npm run backup`; report under Products, Import review. Older products are matched to their spreadsheet row by exact name, description and price.

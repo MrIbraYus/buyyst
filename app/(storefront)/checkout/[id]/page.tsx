@@ -37,8 +37,8 @@ export default async function Order({ params, searchParams }: PageProps<"/checko
         {order.order_items.map((i) => (
           <li key={i.id} className="flex items-center gap-3"><ItemPicture url={i.image_url} /><span className="min-w-0 flex-1">{i.quantity} × {i.product_name}{i.is_preorder && " (pre-order)"}</span><span className="shrink-0">{cedis(i.unit_price_minor * i.quantity)}</span></li>
         ))}
-        <li className="flex justify-between border-t pt-3"><span>{order.method === "pickup" ? "Pickup" : "Delivery"}</span><span>{order.delivery_fee_minor === null ? "To be arranged" : cedis(order.delivery_fee_minor)}</span></li>
-        <li className="flex justify-between font-display text-base font-bold"><span>Total</span><span>{cedis(order.total_minor)}</span></li>
+        <li className="flex justify-between border-t pt-3"><span>{order.method === "pickup" ? "Pickup" : "Delivery"}</span><span>{order.delivery_fee_minor !== null ? cedis(order.delivery_fee_minor) : order.agreed_fee_minor != null ? `${cedis(order.agreed_fee_minor)}, paid separately` : "To be agreed, paid separately"}</span></li>
+        <li className="flex justify-between font-display text-base font-bold"><span>{order.method === "delivery" && order.delivery_fee_minor === null ? "Total for items" : "Total"}</span><span>{cedis(order.total_minor)}</span></li>
       </ul>
       <div className="mt-5 space-y-3">
         {paid && <ClearBought variantIds={order.order_items.map((i) => i.variant_id)} />}

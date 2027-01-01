@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { MapPin, Truck } from "lucide-react";
+import Form from "next/form";
 import { PickupForm, ZoneForm } from "@/features/admin/forms";
 import { showPlaces } from "@/features/admin/actions";
 import { Filters, PageHeader, Pager } from "@/features/admin/list";
@@ -8,6 +9,7 @@ import { requirePermission } from "@/lib/auth";
 import { cedis, phoneLabel } from "@/lib/format";
 
 import { rows } from "@/lib/db";
+import { DELIVERY_REASON, DELIVERY_TYPES, quoteDelivery, type DeliveryType } from "@/lib/delivery";
 import { ENUMS, type Pickup, type Zone } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 
@@ -36,6 +38,11 @@ export default async function Delivery({ searchParams }: PageProps<"/admin/deliv
   const card = "rounded-card border bg-surface";
   const points = paginate(pickups, params.points), areas = paginate(zones, params.page);
   const heading = "flex items-center gap-2 text-lg font-bold text-heading";
+  const text = (key: string) => (typeof params[key] === "string" ? (params[key] as string) : "");
+  const testArea = zoneRows.find((z) => z.id === text("area"));
+  const testType = (Object.hasOwn(DELIVERY_TYPES, text("type")) ? text("type") : "standard") as DeliveryType;
+  const test = testArea && quoteDelivery("delivery", testArea, [{ type: testType, minimum: Math.round(Number(text("minimum")) * 100) || null }]);
+  const field = "h-11 rounded-control border border-input bg-surface px-3 text-base";
   // The key resets a form after it saves.
   return (
     <div className="space-y-8">
@@ -58,6 +65,23 @@ export default async function Delivery({ searchParams }: PageProps<"/admin/deliv
       <section className="space-y-3">
         <h2 className={heading}><Truck aria-hidden className="size-5" />Delivery areas</h2>
         <p className="text-sm text-muted-foreground">A region with no areas can still be delivered to; checkout says the fee will be agreed with the customer.</p>
+        <details className={card} open={!!testArea}>
+          <summary className="cursor-pointer p-4 font-semibold">Test a delivery fee</summary>
+          <Form action="/admin/delivery" scroll={false} className="flex flex-wrap items-end gap-2 p-4 pt-0">
+            <label className="grid gap-1 text-sm font-semibold">Area
+              <select name="area" defaultValue={text("area")} required className={`${field} max-w-full`}>
+                <option value="">Choose an area</option>
+                {filterZones(zoneRows, {}).map((z) => <option key={z.id} value={z.id}>{z.region}: {z.name}</option>)}
+              </select>
+            </label>
+            <label className="grid gap-1 text-sm font-semibold">Product delivery
+              <select name="type" defaultValue={testType} className={field}>{Object.entries(DELIVERY_TYPES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+            </label>
+            <label className="grid gap-1 text-sm font-semibold">Custom minimum GH₵<input name="minimum" type="number" min="0" step="0.01" defaultValue={text("minimum")} className={`${field} w-36`} /></label>
+            <Button type="submit">Work it out</Button>
+            {test && <p role="status" className="w-full font-semibold">{test.fee === null ? "Fee to be agreed" : cedis(test.fee)}. <span className="font-normal text-muted-foreground">{DELIVERY_REASON[test.reason]}</span></p>}
+          </Form>
+        </details>
         <Filters params={params} search="Search area name" selects={[
           { name: "region", label: "All regions", options: ENUMS.gh_region.map((r) => [r, r]) },
           { name: "shown", label: "Shown and hidden", options: [["yes", "Shown"], ["no", "Hidden"]] },
@@ -66,13 +90,19 @@ export default async function Delivery({ searchParams }: PageProps<"/admin/deliv
           : <p className="text-sm text-muted-foreground">No delivery areas match.</p>}
         {areas.items.map((z) => (
           <details key={z.id} className={card}>
-            <summary className="cursor-pointer p-4"><span className="font-semibold">{z.name}, {z.region}</span>{!z.is_active && " (hidden)"}<span className="block text-sm text-muted-foreground">{z.fee_minor === null ? "Fee agreed with customer" : cedis(z.fee_minor)}{z.estimated_period && ` · ${z.estimated_period}`}</span></summary>
-            <div className="p-4 pt-0"><ZoneForm key={z.updated_at} id={z.id} values={{ region: z.region, name: z.name, is_active: z.is_active, fee_minor: z.fee_minor === null ? "" : String(z.fee_minor / 100), estimated_period: z.estimated_period ?? "" }} /></div>
+            <summary className="grid cursor-pointer gap-1 p-4 md:grid-cols-[2fr_1fr_1fr_2fr_auto] md:items-center md:gap-3">
+              <span className="font-semibold">{z.name}, {z.region}</span>
+              <span className="text-sm">{z.fee_minor === null ? "Fee agreed with customer" : cedis(z.fee_minor)}</span>
+              <span className="text-sm">{z.free_zone ? "Free zone" : "Paid only"}</span>
+              <span className="text-sm text-muted-foreground">{z.estimated_period}</span>
+              <span className="text-sm font-semibold">{z.is_active ? "Shown" : "Hidden"}</span>
+            </summary>
+            <div className="p-4 pt-0"><ZoneForm key={z.updated_at} id={z.id} values={{ region: z.region, name: z.name, is_active: z.is_active, free_zone: !!z.free_zone, fee_minor: z.fee_minor === null ? "" : String(z.fee_minor / 100), estimated_period: z.estimated_period ?? "" }} /></div>
           </details>
         ))}
         <details className={card}>
           <summary className="cursor-pointer p-4 font-semibold">Add a delivery area</summary>
-          <div className="p-4 pt-0"><ZoneForm key={zoneRows.length} id={null} values={{ region: "Greater Accra", name: "", fee_minor: "", estimated_period: "", is_active: true }} /></div>
+          <div className="p-4 pt-0"><ZoneForm key={zoneRows.length} id={null} values={{ region: "Greater Accra", free_zone: false, name: "", fee_minor: "", estimated_period: "", is_active: true }} /></div>
         </details>
         <Pager base="/admin/delivery" params={params} {...areas} />
       </section>

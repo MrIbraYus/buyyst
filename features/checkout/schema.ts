@@ -9,5 +9,6 @@ export const checkoutSchema = z.object({
   address_id: docId.nullable(),
   zone_id: docId.nullable(),
   pickup_id: docId.nullable(),
+  expected_total: z.number().int().nonnegative().optional(),
 });
 export type CheckoutInput = z.infer<typeof checkoutSchema>;

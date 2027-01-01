@@ -75,6 +75,13 @@ export async function recordRefund(orderId: string, _: Result | undefined, form:
   return attempt(async () => { await orders.recordRefund(db, user.id, orderId, amount); return "Refund recorded."; });
 }
 
+export async function recordAgreedFee(orderId: string, _: Result | undefined, form: FormData): Promise<Result> {
+  const { db, user } = await staff("orders.manage", "/admin/orders");
+  const typed = String(form.get("amount") ?? "").trim();
+  if (!docId.safeParse(orderId).success || !typed) return { ok: false, message: "Enter the fee you agreed." };
+  return attempt(async () => { await orders.recordAgreedFee(db, user.id, orderId, Math.round(Number(typed) * 100)); return "Fee recorded. The customer has been told."; });
+}
+
 export async function receiveStock(variantId: string, _: Result | undefined, form: FormData): Promise<Result> {
   const { db, user } = await staff("preorders.manage", "/admin/preorders");
   const parsed = z.object({ variant: docId, quantity: z.coerce.number().int().min(1).max(100000) }).safeParse({ variant: variantId, quantity: form.get("quantity") });
@@ -206,9 +213,12 @@ export async function bulkProducts(_: Result | undefined, form: FormData): Promi
   const parsed = z.object({ ids: z.array(docId).min(1), action: z.enum(Object.keys(catalogue.BULK) as [catalogue.Bulk]) })
     .safeParse({ ids: form.getAll("id"), action: form.get("action") });
   if (!parsed.success) return { ok: false, message: "Tick some products and choose what to do." };
+  const minimum = Math.round(Number(form.get("minimum") ?? 0) * 100) || null;
   return attempt(async () => {
-    const skipped = await catalogue.bulkProducts(db, user.id, parsed.data.ids, parsed.data.action);
-    return skipped ? `Done. ${skipped} not published: choose a category for them first.` : "Done.";
+    const skipped = await catalogue.bulkProducts(db, user.id, parsed.data.ids, parsed.data.action, minimum);
+    const done = parsed.data.ids.length - skipped;
+    const changed = `${done} ${done === 1 ? "product" : "products"} updated.`;
+    return skipped ? `${changed} ${skipped} not published: choose a category for them first.` : changed;
   });
 }
 

@@ -3,6 +3,7 @@ import { cache } from "react";
 import { INFO_PAGES, UPDATED } from "@/features/content/pages";
 import { applyText, type PolicyText } from "@/features/content/text";
 import { publicBusiness, type BusinessSettings } from "@/lib/business";
+import { FREE_GROUP } from "@/lib/delivery";
 import { cacheByMark, catalogueMark, newMark } from "@/lib/catalogue-cache";
 import { rows } from "@/lib/db";
 import { firebase } from "@/lib/firebase";
@@ -14,8 +15,10 @@ import { priceOf } from "./product";
 export const PAGE_SIZE = 24;
 
 /** The product as shoppers may see it: how many are free to buy, not how many are in the storeroom. */
-const forShop = (p: Product) => ({
+const forShop = (p: Product, freeAreas: boolean) => ({
   ...p,
+  // Promised only while there is an area in which it is true.
+  free_delivery: freeAreas && p.delivery_type === "free_kumasi",
   product_images: [...p.product_images].sort((a, b) => a.position - b.position),
   product_variants: [...p.product_variants].sort((a, b) => a.position - b.position)
     .map(({ stock_on_hand, stock_reserved, low_stock_at, ...v }) => { void low_stock_at; return { ...v, stock_available: stock_on_hand - stock_reserved }; }),
@@ -44,7 +47,14 @@ export async function forgetCatalogue() {
 /** Right for a single shop's catalogue; a very large one would need a search service. */
 const published = cache(async () => {
   const fb = firebase();
-  return fb ? remember("products", async () => (await rows<Product>(fb.db.collection("products").where("status", "==", "published"))).map(forShop)) : [];
+  return fb ? remember("products", async () => {
+    const [products, free] = await Promise.all([
+      rows<Product>(fb.db.collection("products").where("status", "==", "published")),
+      fb.db.collection("delivery_zones").where("free_zone", "==", FREE_GROUP).get(),
+    ]);
+    const freeAreas = free.docs.some((d) => (d.data() as Zone).is_active);
+    return products.map((p) => forShop(p, freeAreas));
+  }) : [];
 });
 
 const allCategories = cache(async () => {
@@ -98,7 +108,9 @@ export const getProduct = cache(async (slug: string) => {
 export const getBusiness = cache(async () => {
   const fb = firebase();
   if (!fb) return publicBusiness();
-  return publicBusiness(await remember("business", async () => (await fb.db.collection("settings").doc("business").get()).data() as Partial<BusinessSettings> | undefined));
+  // The header and footer need these on every page, so a database fault falls back to the built-in details instead of breaking the whole site.
+  return publicBusiness(await remember("business", async () => (await fb.db.collection("settings").doc("business").get()).data() as Partial<BusinessSettings> | undefined)
+    .catch((error) => { console.error("Business settings not read", error.message); return undefined; }));
 });
 
 /** An information page, with any wording staff have saved laid over the built-in one. */
@@ -112,7 +124,7 @@ export const getInfoPage = cache(async (slug: string) => {
 export async function getFulfilment() {
   const fb = firebase();
   if (!fb) return { zones: [], pickups: [] };
-  const [zones, pickups] = await Promise.all([rows<Zone>(fb.db.collection("delivery_zones")), rows<Pickup>(fb.db.collection("pickup_locations"))]);
+  const [zones, pickups] = await remember("fulfilment", () => Promise.all([rows<Zone>(fb.db.collection("delivery_zones")), rows<Pickup>(fb.db.collection("pickup_locations"))]));
   return {
     zones: zones.filter((z) => z.is_active).sort((a, b) => a.region.localeCompare(b.region) || a.name.localeCompare(b.name)),
     pickups: pickups.filter((p) => p.is_active).sort((a, b) => a.name.localeCompare(b.name)),

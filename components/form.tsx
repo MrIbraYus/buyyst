@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 export type Field<T> = {
   name: Path<T>;
   label: string;
-  type?: "text" | "email" | "tel" | "password" | "date" | "select" | "textarea" | "checkbox";
+  type?: "text" | "email" | "tel" | "password" | "date" | "select" | "textarea" | "checkbox" | "radio";
   autoComplete?: string;
   hint?: string;
   optional?: boolean;
@@ -23,7 +23,9 @@ export type Field<T> = {
   rows?: number;
   /** Shows how strong a new password is as it is typed. */
   strength?: boolean;
-  options?: { value: string; label: string }[];
+  options?: { value: string; label: string; hint?: string }[];
+  /** Shows this field only while another one has this value. */
+  showIf?: { name: Path<T>; is: string };
 };
 
 type Props<T extends FieldValues> = {
@@ -58,6 +60,7 @@ export function Form<T extends FieldValues>({ schema, fields, defaults, submit, 
   // raw: the server receives what was typed and applies the schema itself.
   const resolver = zodResolver(schema as never, undefined, { raw: true }) as unknown as Resolver<T>;
   const { register, handleSubmit, control, formState: { errors } } = useForm<T>({ resolver, defaultValues: defaults });
+  const values = useWatch({ control }) as Record<string, unknown>;
 
   return (
     // method="post" keeps passwords out of the address bar if this is submitted before scripts load.
@@ -65,7 +68,7 @@ export function Form<T extends FieldValues>({ schema, fields, defaults, submit, 
       setResult(undefined);
       start(async () => setResult((await action(values)) ?? undefined));
     })}>
-      {fields.map((f) => {
+      {fields.filter((f) => !f.showIf || values[f.showIf.name] === f.showIf.is).map((f) => {
         const fieldId = `${id}-${f.name}`;
         const error = errors[f.name]?.message as string | undefined;
         const common = { id: fieldId, "aria-invalid": !!error, "aria-describedby": error || f.hint ? `${fieldId}-help` : undefined, ...register(f.name) };
@@ -75,6 +78,20 @@ export function Form<T extends FieldValues>({ schema, fields, defaults, submit, 
               {f.group && <h2 className="mt-4 border-t pt-4 text-lg font-bold text-heading">{f.group}</h2>}
               <Label className="flex min-h-11 items-center gap-3"><input type="checkbox" className="size-5 accent-primary" {...common} />{f.label}</Label>
             </Fragment>
+          );
+        }
+        if (f.type === "radio") {
+          return (
+            <fieldset key={f.name} className="grid gap-2">
+              <legend className="mb-1 text-sm font-semibold">{f.label}</legend>
+              {f.options?.map((o) => (
+                <label key={o.value} className="flex cursor-pointer gap-3 rounded-control border border-input p-3 has-checked:border-primary has-checked:bg-lime/20">
+                  <input type="radio" value={o.value} className="mt-1 size-5 accent-primary" {...register(f.name)} />
+                  <span><span className="block font-semibold">{o.label}</span>{o.hint && <span className="block text-sm text-muted-foreground">{o.hint}</span>}</span>
+                </label>
+              ))}
+              {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            </fieldset>
           );
         }
         return (

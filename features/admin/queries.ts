@@ -39,11 +39,12 @@ type Params = Record<string, string | string[] | undefined>;
 const one = (params: Params, key: string) => (typeof params[key] === "string" ? (params[key] as string).trim() : "");
 
 export function filterProducts(products: Product[], params: Params) {
-  const q = one(params, "q").toLowerCase(), status = one(params, "status"), availability = one(params, "availability"), category = one(params, "category"), stock = one(params, "stock"), sort = one(params, "sort");
+  const q = one(params, "q").toLowerCase(), status = one(params, "status"), availability = one(params, "availability"), category = one(params, "category"), stock = one(params, "stock"), sort = one(params, "sort"), delivery = one(params, "delivery");
   return products
     .filter((p) => (status ? p.status === status : p.status !== "archived")
       && (!availability || p.availability === availability)
       && (!category || p.category_id === category)
+      && (!delivery || (p.delivery_type ?? "standard") === delivery)
       && (!stock || (stock === "out" ? productStock(p) === "out" : productStock(p) === "low"))
       && (!q || p.name.toLowerCase().includes(q) || p.product_variants.some((v) => v.sku.toLowerCase().includes(q))))
     .sort((a, b) => (sort === "name" ? a.name.localeCompare(b.name) : sort === "price" ? a.price_minor - b.price_minor : b.created_at.localeCompare(a.created_at)));

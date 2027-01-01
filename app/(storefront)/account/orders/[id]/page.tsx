@@ -39,8 +39,8 @@ export default async function Order({ params }: PageProps<"/account/orders/[id]"
         <p>{paymentLabel(order)}{paid?.verified_at && ` on ${moment(paid.verified_at)}`}{paid?.channel && ` by ${paid.channel.replace("_", " ")}`}</p>
         <dl className="mt-2 text-sm">
           <div className="flex justify-between"><dt>Subtotal</dt><dd>{cedis(order.subtotal_minor)}</dd></div>
-          <div className="flex justify-between"><dt>Delivery</dt><dd>{order.method === "pickup" ? "Pickup" : order.delivery_fee_minor === null ? "To be arranged" : cedis(order.delivery_fee_minor)}</dd></div>
-          <div className="flex justify-between text-base font-bold"><dt>Total</dt><dd>{cedis(order.total_minor)}</dd></div>
+          <div className="flex justify-between"><dt>Delivery</dt><dd>{order.method === "pickup" ? "Pickup" : order.delivery_fee_minor !== null ? cedis(order.delivery_fee_minor) : order.agreed_fee_minor != null ? `${cedis(order.agreed_fee_minor)}, paid separately` : "To be agreed, paid separately"}</dd></div>
+          <div className="flex justify-between text-base font-bold"><dt>{order.method === "delivery" && order.delivery_fee_minor === null ? "Total for items" : "Total"}</dt><dd>{cedis(order.total_minor)}</dd></div>
         </dl>
         {["pending", "failed"].includes(order.payment_status) && order.fulfilment_status !== "cancelled" && <Button asChild className="mt-3 w-full"><Link href={`/checkout/${order.id}`}>Pay now</Link></Button>}
       </section>

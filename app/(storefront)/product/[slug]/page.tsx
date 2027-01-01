@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { DeliveryEstimator } from "@/components/storefront/delivery-estimator";
 import { ProductGrid } from "@/components/storefront/product-card";
 import { ProductView } from "@/components/storefront/product-view";
+import { Badge } from "@/components/ui/badge";
 import { wishlist } from "@/features/cart/queries";
 import { Section } from "@/components/storefront/section";
 import { availabilityOf, priceOf } from "@/features/catalogue/product";
-import { getBusiness, getProduct, listProducts } from "@/features/catalogue/queries";
+import { getBusiness, getFulfilment, getProduct, listProducts } from "@/features/catalogue/queries";
 import { getSession } from "@/lib/auth";
 import { day } from "@/lib/format";
 
@@ -25,7 +27,7 @@ export default async function ProductPage({ params }: PageProps<"/product/[slug]
   const product = await getProduct((await params).slug);
   if (!product) notFound();
   const category = product.category;
-  const [contact, related] = await Promise.all([getBusiness(), category ? listProducts({ category: category.slug }, 5) : null]);
+  const [contact, related, { zones }] = await Promise.all([getBusiness(), category ? listProducts({ category: category.slug }, 5) : null, getFulfilment()]);
   const session = await getSession();
   const wished = session ? (await wishlist(session.db, session.user.id)).includes(product.id) : false;
   const others = related?.products.filter((p) => p.id !== product.id).slice(0, 4) ?? [];
@@ -57,7 +59,10 @@ export default async function ProductPage({ params }: PageProps<"/product/[slug]
           <section>
             <h2 className="text-lg font-bold">Delivery and pickup</h2>
             <p className="mt-2 text-muted-foreground">Delivery across Ghana, or collection from a listed pickup point. We call you to arrange it.</p>
-            <Link href="/info/delivery" className="mt-2 inline-block py-2 font-semibold underline">Fees and pickup points</Link>
+            {product.free_delivery && <Badge variant="available" className="mt-2">Free Kumasi delivery</Badge>}
+            {zones.length > 0
+              ? <DeliveryEstimator areas={zones} line={{ type: product.delivery_type, minimum: product.delivery_min_minor }} />
+              : <Link href="/info/delivery" className="mt-2 inline-block py-2 font-semibold underline">Fees and pickup points</Link>}
           </section>
         </div>
       </div>

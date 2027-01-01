@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DELIVERY_TYPES, FREE_GROUP, type DeliveryType } from "@/lib/delivery";
 import { docId } from "@/lib/ids";
 import { phone } from "@/lib/phone";
 import { ENUMS } from "@/lib/types";
@@ -10,6 +11,16 @@ const optional = (max: number) => z.string().trim().max(max, "That is too long")
 const amount = z.string().trim().regex(/^(\d{1,6}(\.\d{1,2})?)?$/, "Enter an amount such as 25 or 25.50").transform((v) => (v ? Math.round(Number(v) * 100) : null));
 const price = amount.refine((v) => v === null || v > 0, "Enter an amount above zero");
 const date = z.union([z.literal(""), z.iso.date("Choose a date")]).transform((v) => v || null);
+const delivery = {
+  delivery_type: z.enum(Object.keys(DELIVERY_TYPES) as [DeliveryType]).default("standard"),
+  delivery_min_minor: amount.default(null),
+};
+/** Only a custom minimum carries an amount. */
+const checkDelivery = (p: { delivery_type: DeliveryType; delivery_min_minor: number | null }, fail: (path: string, message: string) => void) => {
+  if (p.delivery_type === "custom" && !p.delivery_min_minor) fail("delivery_min_minor", "Enter the minimum delivery fee");
+};
+const settled = <T extends { delivery_type: DeliveryType; delivery_min_minor: number | null }>(p: T) => ({ ...p, delivery_min_minor: p.delivery_type === "custom" ? p.delivery_min_minor : null });
+
 const slug = z.string().trim().toLowerCase().regex(/^([a-z0-9]+(-[a-z0-9]+)*)?$/, "Use small letters, numbers and dashes").max(80);
 
 export const slugify = (name: string) => name.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "item";
@@ -24,6 +35,7 @@ export const zoneSchema = z.object({
   region: z.enum(ENUMS.gh_region, "Choose a region"),
   // Empty means the fee is agreed with the customer.
   fee_minor: amount,
+  free_zone: z.boolean().default(false).transform((v) => (v ? FREE_GROUP : null)),
   estimated_period: optional(80).transform((v) => v || null),
   is_active: z.boolean(),
 });
@@ -42,6 +54,7 @@ export const productSchema = z.object({
   description: optional(5000),
   price_minor: price,
   sale_price_minor: price,
+  ...delivery,
   availability: z.enum(ENUMS.availability),
   ready_from: date,
   ready_to: date,
@@ -53,13 +66,15 @@ export const productSchema = z.object({
   else if (p.sale_price_minor !== null && p.sale_price_minor >= p.price_minor) fail("sale_price_minor", "The sale price must be lower than the price");
   if (p.ready_to && (!p.ready_from || p.ready_to < p.ready_from)) fail("ready_to", "This date must be on or after the first one");
   if (p.status === "published" && !p.category_id) fail("category_id", "A published product needs a category");
-});
+  checkDelivery(p, fail);
+}).transform(settled);
 
 /** The short form for adding a product. */
 export const newProductSchema = z.object({
   name: text("product name", 160),
   price_minor: price.refine((v) => v !== null, "Enter the price"),
   sale_price_minor: price,
+  ...delivery,
   category_id: z.union([docId, z.literal("")]),
   new_category: optional(60),
   availability: z.enum(["available", "preorder"]),
@@ -75,7 +90,8 @@ export const newProductSchema = z.object({
   if (p.price_minor !== null && p.sale_price_minor !== null && p.sale_price_minor >= p.price_minor) fail("sale_price_minor", "The sale price must be lower than the price");
   if (p.ready_to && (!p.ready_from || p.ready_to < p.ready_from)) fail("ready_to", "The second date must be on or after the first one");
   if (p.publish && !p.category_id && !p.new_category) fail("category_id", "Choose a category, or type a new one");
-});
+  checkDelivery(p, fail);
+}).transform(settled);
 
 /** "Size: M, Colour: Red" as typed by staff. */
 export function parseOptions(value: string): Record<string, string> | null {

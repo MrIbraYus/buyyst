@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import { useState, useTransition } from "react";
 import { ImagePicker } from "@/components/image-upload";
 import { Button } from "@/components/ui/button";
+import { DELIVERY_CHOICES, type DeliveryType } from "@/lib/delivery";
 import { createProduct } from "./actions";
 import { card, control } from "./list";
 
@@ -15,6 +16,7 @@ export function NewProductForm({ categories }: { categories: { id: string; name:
   const [availability, setAvailability] = useState<"available" | "preorder">("available");
   const [category, setCategory] = useState(categories.length ? "" : NEW);
   const [error, setError] = useState("");
+  const [delivery, setDelivery] = useState<DeliveryType>("standard");
   const [pending, start] = useTransition();
 
   return (
@@ -28,6 +30,7 @@ export function NewProductForm({ categories }: { categories: { id: string; name:
           name: text("name"), price_minor: text("price"), sale_price_minor: text("sale_price"),
           category_id: category === NEW ? "" : category, new_category: category === NEW ? text("new_category") : "",
           availability, quantity: text("quantity"), ready_from: text("ready_from"), ready_to: text("ready_to"),
+          delivery_type: delivery, delivery_min_minor: delivery === "custom" ? text("delivery_min") : "",
           description: text("description"), is_featured: form.has("is_featured"), publish: form.has("publish"), images,
         });
         if (result && !result.ok) setError(result.message);
@@ -56,6 +59,16 @@ export function NewProductForm({ categories }: { categories: { id: string; name:
           <label className={label}>Price in cedis<input name="price" required inputMode="decimal" placeholder="250" className={box} /></label>
           <label className={label}>Sale price (optional)<input name="sale_price" inputMode="decimal" className={box} /></label>
         </div>
+        <fieldset className="grid gap-2">
+          <legend className="mb-1 text-sm font-semibold">Delivery</legend>
+          {DELIVERY_CHOICES.map((c) => (
+            <label key={c.value} className="flex cursor-pointer items-start gap-3 rounded-control border border-input p-3 has-checked:border-primary has-checked:bg-lime/20">
+              <input type="radio" name="delivery" checked={delivery === c.value} onChange={() => setDelivery(c.value)} className="mt-1 size-5 accent-primary" />
+              <span><span className="block font-semibold">{c.label}</span><span className="block text-sm text-muted-foreground">{c.hint}</span></span>
+            </label>
+          ))}
+          {delivery === "custom" && <label className={label}>Minimum delivery fee in cedis<input name="delivery_min" required inputMode="decimal" className={box} /></label>}
+        </fieldset>
         <label className={label}>Category
           <select value={category} onChange={(e) => setCategory(e.target.value)} className={box}>
             <option value="">Choose a category</option>

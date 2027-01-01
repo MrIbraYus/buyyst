@@ -3,13 +3,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
 import { Button } from "@/components/ui/button";
-import { addNote, recordRefund, updateItems } from "@/features/admin/actions";
+import { addNote, recordAgreedFee, recordRefund, updateItems } from "@/features/admin/actions";
 import { PageHeader } from "@/features/admin/list";
 import { canMove, FULFILMENT_LABEL, paymentLabel, type FulfilmentStatus } from "@/features/orders/status";
 import { ItemPicture } from "@/features/orders/item-picture";
 import { Destination, ItemStatus, StatusBadge, Timeline } from "@/features/orders/view";
 import { requirePermission } from "@/lib/auth";
 import { row } from "@/lib/db";
+import { DELIVERY_REASON } from "@/lib/delivery";
 import { cedis, moment, phoneLabel, whatsappLink } from "@/lib/format";
 import type { Order } from "@/lib/types";
 
@@ -60,7 +61,20 @@ export default async function OrderPage({ params }: PageProps<"/admin/orders/[id
 
       <section className={card}>
         <h2 className="mb-2 font-bold">Payment: {paymentLabel(order)}</h2>
-        <p>Total {cedis(order.total_minor)}{order.method === "delivery" && order.delivery_fee_minor === null && " (delivery fee still to be agreed)"}</p>
+        <p>Total {cedis(order.total_minor)}{order.method === "delivery" && order.delivery_fee_minor === null && " (items only)"}</p>
+        {order.method === "delivery" && (
+          <p className="mt-1 text-sm">
+            Delivery: {order.delivery_fee_minor !== null ? `${cedis(order.delivery_fee_minor)}, included in the total` : order.agreed_fee_minor != null ? `${cedis(order.agreed_fee_minor)} agreed, to be collected separately` : "to be agreed"}.
+            {order.delivery_quote && ` ${DELIVERY_REASON[order.delivery_quote.reason]}`}
+            {order.delivery_fee_minor === null && !!order.delivery_quote?.minimum && ` At least ${cedis(order.delivery_quote.minimum)}.`}
+          </p>
+        )}
+        {order.method === "delivery" && order.delivery_fee_minor === null && (
+          <ActionForm action={recordAgreedFee.bind(null, order.id)} className="mt-2 flex flex-wrap items-end gap-2">
+            <label className="grid gap-1 text-sm font-semibold">Agreed delivery fee in cedis<input name="amount" type="number" min="0" step="0.01" required defaultValue={order.agreed_fee_minor != null ? order.agreed_fee_minor / 100 : undefined} className={box} /></label>
+            <Button variant="outline">Record fee</Button>
+          </ActionForm>
+        )}
         <ul className="mt-2 text-sm text-muted-foreground">{order.payments.map((p) => <li key={p.reference}>{p.reference}: {p.status}{p.channel && `, ${p.channel.replace("_", " ")}`}, {moment(p.created_at)}</li>)}</ul>
         {!!order.refunded_minor && <p className="mt-1 text-sm">Refunded: {cedis(order.refunded_minor)}</p>}
         {order.payment_status === "paid" && (

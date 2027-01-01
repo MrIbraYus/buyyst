@@ -5,6 +5,7 @@ import { priceOf } from "@/features/catalogue/product";
 import { releaseExpired } from "@/features/orders/service";
 import { getSession, requireUser } from "@/lib/auth";
 import { row } from "@/lib/db";
+import type { DeliveryLine } from "@/lib/delivery";
 import { firebase } from "@/lib/firebase";
 import { docId, productIdOf } from "@/lib/ids";
 import { safeNext } from "@/lib/redirect";
@@ -16,6 +17,7 @@ import { cartSchema, type CartItem } from "./schema";
 export type CartLine = {
   variantId: string; productId: string; name: string; slug: string; option: string; image: string | null;
   price: number; quantity: number; preorder: boolean; ready: [string | null, string | null]; problem: string | null;
+  delivery: DeliveryLine;
 };
 
 /** Current names, prices and availability for a cart. Nothing the browser says about a price is used. */
@@ -30,7 +32,7 @@ export async function quoteCart(items: CartItem[]): Promise<CartLine[]> {
     const p = products.find((x) => x?.id === productIdOf(variantId));
     const v = p?.product_variants.find((x) => x.id === variantId);
     if (!p || !v || p.status !== "published") {
-      return { variantId, productId: "", name: "Unavailable product", slug: "", option: "", image: null, price: 0, quantity, preorder: false, ready: [null, null], problem: "No longer available. Remove it to continue." };
+      return { variantId, productId: "", name: "Unavailable product", slug: "", option: "", image: null, price: 0, quantity, preorder: false, ready: [null, null], problem: "No longer available. Remove it to continue.", delivery: {} };
     }
     const stock = v.stock_on_hand - v.stock_reserved;
     const problem = !v.is_active || p.availability === "out_of_stock" || (p.availability === "available" && stock < 1) ? "Out of stock. Remove it to continue."
@@ -39,6 +41,7 @@ export async function quoteCart(items: CartItem[]): Promise<CartLine[]> {
       variantId, productId: p.id, name: p.name, slug: p.slug, option: Object.values(v.options).join(" · "),
       image: [...p.product_images].sort((a, b) => a.position - b.position)[0]?.url ?? null,
       price: priceOf(p, v).now, quantity, preorder: p.availability === "preorder", ready: [p.ready_from, p.ready_to], problem,
+      delivery: { type: p.delivery_type, minimum: p.delivery_min_minor },
     };
   });
 }

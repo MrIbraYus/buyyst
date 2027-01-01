@@ -49,6 +49,12 @@ export const INFO_PAGES: Record<string, InfoPage> = {
     ],
     sections: [
       { heading: "Coverage and fees", body: ["Coverage depends on the destination and courier. The fee depends on the location and parcel.", "If no fee appears at checkout, ask us for a quote before paying. A blank fee does not mean free delivery."] },
+      { heading: "How the delivery fee is worked out", body: ["You pay at most one delivery fee for each order, however many items it holds. Collecting from a pickup point is free."], list: [
+        "Most items are charged at the rate for your area.",
+        "Large items can have a higher minimum fee. The higher of that and your area rate applies, once.",
+        "Items marked for free Kumasi delivery go free only when every item in the order is marked and your area is one of the listed free areas.",
+        "Items that are ready at different times can be sent separately under the same fee.",
+      ] },
       { heading: "Changing your delivery address", body: ["Contact us before dispatch. After dispatch, a change depends on the courier and may cost extra. We will confirm any additional fee with you first."] },
       { heading: "Ordering available and pre-order items together", body: ["You can request the available items first. We will confirm whether separate delivery is possible and ask you to approve any extra delivery cost before dispatch."] },
     ],

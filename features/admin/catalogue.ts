@@ -52,6 +52,7 @@ export async function createProduct(db: Firestore, actorId: string, input: z.out
   const id = await saveProduct(db, actorId, null, {
     name: input.name, slug, category_id: categoryId, short_description: "", description: input.description,
     price_minor: input.price_minor, sale_price_minor: input.sale_price_minor, availability: input.availability,
+    delivery_type: input.delivery_type, delivery_min_minor: input.delivery_min_minor,
     ready_from: input.availability === "preorder" ? input.ready_from : null, ready_to: input.availability === "preorder" ? input.ready_to : null,
     is_featured: input.is_featured, status: input.publish ? "published" : "draft",
   });
@@ -112,10 +113,11 @@ export async function editImage(db: Firestore, productId: string, imageId: strin
   });
 }
 
-export const BULK = { publish: "Publish", unpublish: "Unpublish", feature: "Add to featured", unfeature: "Remove from featured", archive: "Archive" } as const;
+export const BULK = { publish: "Publish", unpublish: "Unpublish", feature: "Add to featured", unfeature: "Remove from featured", archive: "Archive", delivery_standard: "Delivery: standard", delivery_free_kumasi: "Delivery: free in Kumasi", delivery_custom: "Delivery: custom minimum" } as const;
 export type Bulk = keyof typeof BULK;
 
-export async function bulkProducts(db: Firestore, actorId: string, ids: string[], action: Bulk) {
+export async function bulkProducts(db: Firestore, actorId: string, ids: string[], action: Bulk, minimum: number | null = null) {
+  if (action === "delivery_custom" && !(minimum && minimum > 0)) refuse("enter the minimum delivery fee");
   let skipped = 0;
   for (const id of ids.slice(0, 100)) {
     await change(db, id, (p) => {
@@ -125,6 +127,10 @@ export async function bulkProducts(db: Firestore, actorId: string, ids: string[]
       }
       if (action === "unpublish") return p.status === "published" ? { status: "draft" } : {};
       if (action === "archive") return { status: "archived", is_featured: false };
+      if (action.startsWith("delivery_")) {
+        const type = action.slice("delivery_".length) as Product["delivery_type"];
+        return { delivery_type: type, delivery_min_minor: type === "custom" ? minimum : null };
+      }
       return { is_featured: action === "feature" };
     });
   }

@@ -176,3 +176,36 @@ describe("status steps", () => {
     expect(canMove("pickup", "product_available", "ready_for_delivery")).toBe(false);
   });
 });
+
+describe("delivery charges", () => {
+  const deliver = (expected_total?: number, zone_id: string | null = "kw") =>
+    shop.placeOrder(db, "ama", { checkout_id: crypto.randomUUID(), method: "delivery", pickup_id: null, address_id: "home", zone_id, expected_total, items: [{ variantId: SHOE, quantity: 2 }] });
+
+  beforeEach(async () => {
+    await db.collection("addresses").doc("home").set({ user_id: "ama", recipient_name: "Ama", region: "Ashanti", city: "Kumasi", street: "s", ghana_post_gps: null, landmark: null, instructions: null, is_default: true });
+    await db.collection("products").doc("shoe").update({ delivery_type: "custom", delivery_min_minor: 4000 });
+  });
+  const area = (is_active: boolean) => db.collection("delivery_zones").doc("kw").set({ name: "Kwadaso", region: "Ashanti", fee_minor: 1500, free_zone: "Kumasi core", estimated_period: null, is_active });
+
+  it("charges one fee, worked out from the database", async () => {
+    await area(true);
+    const r = await deliver();
+    expect(order(r.order_id).delivery_fee_minor).toBe(4000);
+    expect(r.amount).toBe(2 * 8000 + 4000);
+  });
+  it("refuses a total the customer was not shown, and a missing area", async () => {
+    await area(true);
+    await expect(deliver(16000)).rejects.toThrow(/has changed/);
+    await expect(deliver(undefined, null)).rejects.toThrow(/delivery area/);
+    expect(db.dump<Order>("orders")).toHaveLength(0);
+  });
+  it("leaves an unknown fee to be agreed, and records it without touching the payment", async () => {
+    await area(false);
+    const r = await deliver(16000);
+    expect(order(r.order_id).delivery_fee_minor).toBeNull();
+    await expect(shop.recordAgreedFee(db, "staff", r.order_id, 100)).rejects.toThrow(/at least/);
+    await shop.recordAgreedFee(db, "staff", r.order_id, 4500);
+    expect(order(r.order_id)).toMatchObject({ agreed_fee_minor: 4500, total_minor: 16000, delivery_fee_minor: null });
+    expect(order(r.order_id).payments[0].amount_minor).toBe(16000);
+  });
+});

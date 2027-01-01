@@ -2,6 +2,7 @@
 // which reads everything it needs first and retries if someone else changes it meanwhile.
 import type { DocumentReference, Firestore, Transaction } from "firebase-admin/firestore";
 import { priceOf } from "@/features/catalogue/product";
+import { quoteDelivery, type DeliveryLine } from "@/lib/delivery";
 import { productIdOf } from "@/lib/ids";
 import { ENUMS, type Address, type FulfilmentStatus, type Notification, type Order, type OrderItem, type Pickup, type Product, type Profile, type Zone } from "@/lib/types";
 import { canMove } from "./status";
@@ -136,6 +137,8 @@ function attempt(db: Firestore, tx: Transaction, order: Order): PaymentRequest {
 export type OrderInput = {
   checkout_id: string; method: "delivery" | "pickup"; items: { variantId: string; quantity: number }[];
   address_id: string | null; zone_id: string | null; pickup_id: string | null;
+  /** What the checkout showed, so that a changed price is never charged unseen. */
+  expected_total?: number;
 };
 
 /** Every price and quantity is taken from the database, never from the request. */
@@ -168,17 +171,17 @@ export async function placeOrder(db: Firestore, userId: string, input: OrderInpu
       refuse("you have several unpaid orders, please try again in an hour");
     }
 
-    let address: Order["delivery_address"] = null, pickup: Order["pickup_location"] = null, fee: number | null = null;
+    let address: Order["delivery_address"] = null, pickup: Order["pickup_location"] = null;
+    let zone: Zone | undefined, zoneId: string | null = null;
     if (input.method === "delivery") {
       const a = await doc<Address>("addresses", input.address_id);
       if (!a || a.user_id !== userId) refuse("choose a delivery address");
       const areas = await tx.get(db.collection("delivery_zones").where("region", "==", a!.region));
-      let zone: Zone | undefined;
       if (areas.docs.some((d) => (d.data() as Zone).is_active)) {
         const chosen = areas.docs.find((d) => d.id === input.zone_id && (d.data() as Zone).is_active);
         if (!chosen) refuse("choose a delivery area for your region");
         zone = chosen!.data() as Zone;
-        fee = zone.fee_minor;
+        zoneId = chosen!.id;
       }
       const { id, user_id, is_default, created_at, ...kept } = a!;
       void id; void user_id; void is_default; void created_at;
@@ -203,11 +206,18 @@ export async function placeOrder(db: Firestore, userId: string, input: OrderInpu
       };
     });
     const subtotal = items.reduce((sum, i) => sum + i.unit_price_minor * i.quantity, 0);
+    const lines = items.map((i) => {
+      const product = stock.product(i.variant_id)!;
+      return { product_id: product.id, type: product.delivery_type ?? "standard", minimum: product.delivery_type === "custom" ? product.delivery_min_minor ?? null : null };
+    });
+    const quote = quoteDelivery(input.method, zone ?? null, lines satisfies DeliveryLine[]);
+    const total = subtotal + (quote.fee ?? 0);
+    if (input.expected_total !== undefined && input.expected_total !== total) refuse("the price or delivery fee has changed, check the new total and pay again");
     const order: Order = {
       id: ref.id, reference: `BY-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`, user_id: userId,
       contact_name: p.full_name, contact_email: p.email, contact_phone: p.phone!, contact_whatsapp: p.whatsapp, contact_alt_phone: p.alt_phone,
       method: input.method, delivery_address: address, pickup_location: pickup,
-      subtotal_minor: subtotal, delivery_fee_minor: fee, total_minor: subtotal + (fee ?? 0),
+      subtotal_minor: subtotal, delivery_fee_minor: quote.fee, total_minor: total, delivery_quote: { ...quote, zone_id: zoneId, lines },
       payment_status: "pending", fulfilment_status: "order_received",
       order_items: items, order_status_history: [], order_notes: [], payments: [], holds: [], hold_until: null, created_at: now(), updated_at: now(),
     };
@@ -498,6 +508,23 @@ export async function adjustStock(db: Firestore, actorId: string, variantId: str
     stock.save();
   });
   await audit(db, actorId, "stock.adjust", "variant", variantId, { delta, reason });
+}
+
+/** Records the delivery fee agreed with a customer. It is paid separately: no payment or total is altered. */
+export async function recordAgreedFee(db: Firestore, actorId: string, orderId: string, amount: number) {
+  const order = await db.runTransaction(async (tx) => {
+    const order = await readOrder(db, tx, orderId);
+    if (order.method !== "delivery" || order.delivery_fee_minor !== null) refuse("this order already has its delivery fee");
+    const least = order.delivery_quote?.minimum ?? 0;
+    if (!Number.isInteger(amount) || amount < 0 || amount > 1_000_000) refuse("enter the fee you agreed");
+    if (amount < least) refuse(`these items need a delivery fee of at least GHS ${(least / 100).toFixed(2)}`);
+    order.agreed_fee_minor = amount;
+    note(order, `Delivery fee of GHS ${(amount / 100).toFixed(2)} agreed, to be paid separately.`, actorId);
+    save(db, tx, order);
+    return order;
+  });
+  await notify(db, [{ key: `fee:${orderId}:${amount}`, user_id: order.user_id, type: "delivery_fee", title: `Delivery fee for ${order.reference}`, body: `GHS ${(amount / 100).toFixed(2)}, paid separately from your order.`, href: `/account/orders/${orderId}` }]);
+  await audit(db, actorId, "order.delivery_fee", "order", orderId, { amount });
 }
 
 /** Records money already sent back in Paystack, so that revenue stays true. It moves no money itself. */

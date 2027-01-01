@@ -92,7 +92,7 @@ export function CartView() {
       </ul>
       <div className="mt-5 rounded-card border bg-surface p-5">
         <p className="flex justify-between font-display text-lg font-bold"><span>Subtotal</span><span>{cedis(subtotalOf(lines))}</span></p>
-        <p className="mt-1 text-sm text-muted-foreground">Delivery charges are shown at checkout, before you pay.</p>
+        <p className="mt-1 text-sm text-muted-foreground">One delivery fee per order, shown at checkout before you pay. <Link href="/info/delivery" className="underline">Delivery fees</Link></p>
         {lines.some((l) => l.preorder) && lines.some((l) => !l.preorder) && <p className="mt-2 text-sm text-muted-foreground">Your cart mixes in-stock and pre-order items. They may be ready at different times.</p>}
         {blocked ? <Button size="lg" className="mt-4 w-full" disabled>Fix the items above to continue</Button>
           : <Button asChild size="lg" className="mt-4 w-full"><Link href="/checkout">Checkout</Link></Button>}

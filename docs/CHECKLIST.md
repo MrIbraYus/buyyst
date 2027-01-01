@@ -58,3 +58,7 @@ Section numbers refer to `SPEC.md`.
 - [x] Product pictures on customer order, pre-order, confirmation and checkout screens (not yet viewed signed in).
 - [x] Storefront motion; see ANIMATION_RESEARCH.md.
 - [ ] Check motion with reduced motion on and on a real phone.
+
+## 2027-01-01: batch 3 and delivery
+- [x] Delivery types, one charge per order, admin delivery/product screens, import review, estimator and delivery page (type check, tests and build only)
+- [ ] Blocked: import of 130 products, 506 delivery settings and 8 areas (database daily limit); then check the screens with real data

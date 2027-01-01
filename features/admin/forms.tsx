@@ -1,6 +1,7 @@
 "use client";
 import type { z } from "zod";
 import { Form, type Field } from "@/components/form";
+import { DELIVERY_CHOICES } from "@/lib/delivery";
 import { ENUMS } from "@/lib/types";
 import { saveFaq, savePickup, saveProduct, saveZone } from "./actions";
 import { faqSchema, pickupSchema, productSchema, zoneSchema } from "./schemas";
@@ -20,6 +21,7 @@ const zoneFields: Field<Zone>[] = [
   { name: "name", label: "Area name" },
   { name: "fee_minor", label: "Delivery fee in cedis", optional: true, hint: "Leave empty if the fee is agreed with each customer." },
   { name: "estimated_period", label: "Estimated delivery period", optional: true },
+  { name: "free_zone", label: "Free delivery area (Kumasi core)", type: "checkbox" },
   { name: "is_active", label: "Show to customers", type: "checkbox" },
 ];
 export function PickupForm({ id, values }: { id: string | null; values: Pickup }) {
@@ -45,6 +47,8 @@ export function ProductForm({ id, values, categories }: { id: string; values: Pr
     { name: "category_id", label: "Category", type: "select", options: [{ value: "", label: "Choose a category" }, ...categories.map((c) => ({ value: c.id, label: c.name }))] },
     { name: "price_minor", label: "Price in cedis" },
     { name: "sale_price_minor", label: "Sale price in cedis", optional: true },
+    { name: "delivery_type", label: "Delivery", type: "radio", options: DELIVERY_CHOICES },
+    { name: "delivery_min_minor", label: "Minimum delivery fee in cedis", showIf: { name: "delivery_type", is: "custom" } },
     { name: "availability", label: "Availability", type: "select", options: ENUMS.availability.map((a) => ({ value: a, label: { available: "Available now", preorder: "Pre-order", out_of_stock: "Out of stock" }[a] })) },
     { name: "ready_from", label: "Pre-order expected from", type: "date", optional: true },
     { name: "ready_to", label: "Pre-order expected to", type: "date", optional: true },

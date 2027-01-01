@@ -1,16 +1,18 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { EmptyState } from "@/components/storefront/empty-state";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ItemPicture } from "@/features/orders/item-picture";
 import { readyText, subtotalOf, useQuote } from "@/features/cart/view";
+import { DELIVERY_REASON, quoteDelivery } from "@/lib/delivery";
 import { cedis } from "@/lib/format";
 import { pay, payAgain, type PayResult } from "./actions";
 
 type Address = { id: string; recipient_name: string; street: string; city: string; region: string; is_default: boolean };
-type Zone = { id: string; name: string; region: string; fee_minor: number | null; estimated_period: string | null };
+type Zone = { id: string; name: string; region: string; fee_minor: number | null; free_zone?: string | null; estimated_period: string | null };
 type Pickup = { id: string; name: string; address: string; opening_hours: string; contact_phone: string; instructions: string };
 
 const option = "flex cursor-pointer gap-3 rounded-control border border-input p-4 has-checked:border-primary has-checked:bg-muted";
@@ -31,6 +33,7 @@ export function CheckoutForm({ addresses, zones, pickups, preferredPickup, ready
   const [search, setSearch] = useState("");
   const [message, setMessage] = useState<string>();
   const [pending, start] = useTransition();
+  const router = useRouter();
 
   if (failed) return <EmptyState title="We could not load your cart"><Button onClick={retry} className="mt-3">Try again</Button></EmptyState>;
   if (items && !items.length) return <EmptyState title="Your cart is empty"><Link href="/shop" className="font-semibold underline">Browse the shop</Link></EmptyState>;
@@ -41,10 +44,13 @@ export function CheckoutForm({ addresses, zones, pickups, preferredPickup, ready
   const words = search.trim().toLowerCase();
   // The chosen point stays on screen, so a search never hides what will be used.
   const points = pickups.filter((p) => p.id === pickupId || `${p.name} ${p.address}`.toLowerCase().includes(words));
-  const zone = areas.find((z) => z.id === zoneId) ?? (areas.length === 1 ? areas[0] : undefined);
+  // Never picked for the customer: a general address must not count as a free-delivery area.
+  const zone = areas.find((z) => z.id === zoneId);
   const subtotal = subtotalOf(lines);
-  const fee = method === "pickup" ? 0 : zone ? zone.fee_minor : null;
-  const feeText = method === "pickup" ? "No delivery fee" : fee !== null ? cedis(fee) : areas.length && !zone ? "Choose your area" : "Arranged with you";
+  const quote = quoteDelivery(method, zone ?? null, lines.map((l) => l.delivery));
+  const choosing = method === "delivery" && areas.length > 0 && !zone;
+  const feeText = choosing ? "Choose your area" : quote.fee === null ? "Delivery fee to be agreed" : quote.fee === 0 ? "Free" : cedis(quote.fee);
+  const due = subtotal + (quote.fee ?? 0);
 
   const missing = lines.some((l) => l.problem) ? "Some items in your cart need attention."
     : !ready ? "Add your name and phone number above."
@@ -57,9 +63,15 @@ export function CheckoutForm({ addresses, zones, pickups, preferredPickup, ready
     const result = await pay({
       checkout_id: checkoutId, items, method,
       address_id: method === "delivery" ? addressId : null, zone_id: method === "delivery" ? zone?.id ?? null : null, pickup_id: method === "pickup" ? pickupId : null,
+      expected_total: due,
     });
     if ("url" in result) window.location.assign(result.url);
-    else setMessage(result.message);
+    else {
+      setMessage(result.message);
+      // Fetches today's prices and fees again, so the total on screen is the one that would be charged.
+      retry();
+      router.refresh();
+    }
   });
 
   return (
@@ -83,16 +95,16 @@ export function CheckoutForm({ addresses, zones, pickups, preferredPickup, ready
             ))}
           </div>
           <Button asChild variant="outline" className="mt-3"><Link href="/account/addresses/new?next=/checkout">Add a new address</Link></Button>
-          {areas.length > 1 && (
+          {areas.length > 0 && (
             <label className="mt-4 grid gap-1.5 text-sm font-semibold">Delivery area
               <select value={zoneId} onChange={(e) => setZoneId(e.target.value)} className="h-12 rounded-control border border-input bg-surface px-3 text-base font-normal">
                 <option value="">Choose your area</option>
-                {areas.map((z) => <option key={z.id} value={z.id}>{z.name}{z.fee_minor !== null && ` — ${cedis(z.fee_minor)}`}</option>)}
+                {areas.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
               </select>
             </label>
           )}
           {zone?.estimated_period && <p className="mt-2 text-sm text-muted-foreground">Estimated delivery: {zone.estimated_period}. Timing starts once your order is ready.</p>}
-          {address && fee === null && !(areas.length && !zone) && <p className="mt-3 rounded-control bg-tangerine/20 p-3 text-sm">The delivery fee for this address is not included in this payment. We will call you to agree it before delivering, or you can ask us for a quote before paying.</p>}
+          {address && quote.fee === null && !choosing && <p className="mt-3 rounded-control bg-tangerine/20 p-3 text-sm">Delivery is paid separately. We will call you to agree the fee before delivering, or you can ask us for a quote before paying.</p>}
         </Step>
       ) : (
         <Step title="Pickup point">
@@ -124,8 +136,9 @@ export function CheckoutForm({ addresses, zones, pickups, preferredPickup, ready
           <dl className="mt-4 space-y-1 border-t pt-4">
             <div className="flex justify-between text-sm"><dt>Subtotal</dt><dd>{cedis(subtotal)}</dd></div>
             <div className="flex justify-between text-sm"><dt>Delivery</dt><dd>{feeText}</dd></div>
-            <div className="flex justify-between font-display text-lg font-bold"><dt>Pay now</dt><dd>{cedis(subtotal + (fee ?? 0))}</dd></div>
+            <div className="flex justify-between font-display text-lg font-bold"><dt>{quote.fee === null ? "Pay now (items only)" : "Pay now"}</dt><dd>{cedis(due)}</dd></div>
           </dl>
+          <p aria-live="polite" className="mt-2 text-sm text-muted-foreground">{choosing ? "Choose your area to see the delivery fee." : DELIVERY_REASON[quote.reason]}</p>
           {(message || missing) && <p role="alert" className="mt-3 text-sm text-destructive">{message ?? missing}</p>}
           <Button size="lg" className="mt-4 w-full" disabled={pending || !!missing || !open || !checkoutId} onClick={submit}>{pending ? "Please wait…" : "Pay with Mobile Money or card"}</Button>
           <p className="mt-2 text-center text-xs text-muted-foreground">{open ? "You will pay securely on Paystack. Buyyst never sees your card or PIN." : "Online payment is unavailable right now."}</p>

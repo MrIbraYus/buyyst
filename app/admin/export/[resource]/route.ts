@@ -13,9 +13,9 @@ export async function GET(request: Request, { params }: RouteContext<"/admin/exp
   if (resource === "orders") {
     const { db } = await requirePermission("orders.manage", "/admin/orders");
     body = csv(
-      ["Order", "Date", "Customer", "Email", "Phone", "WhatsApp", "Method", "Items", "Total (GHS)", "Refunded (GHS)", "Payment", "Fulfilment", "Payment reference"],
+      ["Order", "Date", "Customer", "Email", "Phone", "WhatsApp", "Method", "Items", "Delivery in total (GHS)", "Delivery agreed separately (GHS)", "Total (GHS)", "Refunded (GHS)", "Payment", "Fulfilment", "Payment reference"],
       filterOrders(await listAllOrders(db), filters).map((o) => [o.reference, o.created_at, o.contact_name, o.contact_email, o.contact_phone, o.contact_whatsapp, o.method,
-        o.order_items.map((i) => `${i.quantity} x ${i.product_name} (${i.sku})`).join("; "), money(o.total_minor), money(o.refunded_minor), paymentLabel(o),
+        o.order_items.map((i) => `${i.quantity} x ${i.product_name} (${i.sku})`).join("; "), money(o.delivery_fee_minor), money(o.agreed_fee_minor), money(o.total_minor), money(o.refunded_minor), paymentLabel(o),
         FULFILMENT_LABEL[o.fulfilment_status], o.payments.find((p) => p.verified_at)?.reference ?? ""]),
     );
   } else if (resource === "products") {

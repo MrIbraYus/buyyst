@@ -1,4 +1,5 @@
 // The shape of every document. Money is whole pesewas; dates are ISO strings.
+import type { DeliveryQuote, DeliveryType } from "./delivery";
 import type { Role } from "./roles";
 
 export const ENUMS = {
@@ -36,6 +37,8 @@ export type Variant = {
 export type Product = {
   id: string; category_id: string | null; name: string; slug: string; short_description: string; description: string;
   price_minor: number; sale_price_minor: number | null; availability: Availability; ready_from: string | null; ready_to: string | null;
+  /** Missing means the standard area rate. The minimum is only for "custom". */
+  delivery_type?: DeliveryType; delivery_min_minor?: number | null;
   is_featured: boolean; status: ProductStatus; product_images: ProductImage[]; product_variants: Variant[]; created_at: string; updated_at: string;
 };
 export type Banner = {
@@ -44,7 +47,7 @@ export type Banner = {
   desktop_public_id: string; mobile_public_id: string;
 };
 export type Pickup = { id: string; name: string; address: string; opening_hours: string; contact_phone: string; instructions: string; is_active: boolean };
-export type Zone = { id: string; name: string; region: Region; fee_minor: number | null; estimated_period: string | null; is_active: boolean };
+export type Zone = { id: string; name: string; region: Region; fee_minor: number | null; free_zone?: string | null; estimated_period: string | null; is_active: boolean };
 export type Faq = { id: string; topic: string; question: string; answer: string; position: number; is_published: boolean };
 
 export type OrderItem = {
@@ -59,6 +62,10 @@ export type Order = {
   contact_whatsapp: string | null; contact_alt_phone: string | null; method: FulfilmentMethod;
   delivery_address: Record<string, string | null> | null; pickup_location: Record<string, string | null> | null;
   subtotal_minor: number; delivery_fee_minor: number | null; total_minor: number;
+  /** How the fee was worked out, kept as it was when the order was placed. */
+  delivery_quote?: DeliveryQuote & { zone_id: string | null; lines: { product_id: string; type: DeliveryType; minimum: number | null }[] };
+  /** A fee agreed after ordering and paid outside this order's payment. */
+  agreed_fee_minor?: number | null;
   /** Money sent back through Paystack, as recorded by staff. */
   refunded_minor?: number;
   payment_status: PaymentStatus; fulfilment_status: FulfilmentStatus;
@@ -72,3 +79,8 @@ export type Notification = {
   read_at: string | null; created_at: string;
 };
 export type Movement = { id: string; product_id: string; variant_id: string; label: string; delta: number; reason: string; reference: string | null; actor_id: string | null; created_at: string };
+/** What the last spreadsheet import did or would do. Holds no supplier details. */
+export type ImportReport = {
+  id: string; file: string; applied: boolean; created_at: string; counts: Record<string, number>; checks: string[];
+  issues: { code: string; name: string; problem: string }[];
+};

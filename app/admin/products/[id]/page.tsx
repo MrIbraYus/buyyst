@@ -73,6 +73,7 @@ export default async function EditProduct({ params }: PageProps<"/admin/products
         <ProductForm key={product.updated_at} id={product.id} categories={categories} values={{
           name: product.name, slug: product.slug, category_id: product.category_id ?? "", short_description: product.short_description, description: product.description,
           price_minor: cedisText(product.price_minor), sale_price_minor: cedisText(product.sale_price_minor), availability: product.availability,
+          delivery_type: product.delivery_type ?? "standard", delivery_min_minor: cedisText(product.delivery_min_minor),
           ready_from: product.ready_from ?? "", ready_to: product.ready_to ?? "", is_featured: product.is_featured, status: product.status,
         }} />
       </section>

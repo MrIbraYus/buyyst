@@ -12,6 +12,7 @@ import { DeleteProduct } from "@/features/admin/delete-product";
 import { control, ExportLink, Filters, PageHeader, Pager, Panel, table } from "@/features/admin/list";
 import { filterProducts, free, listAllCategories, listAllProducts, paginate, productStock } from "@/features/admin/queries";
 import { requirePermission } from "@/lib/auth";
+import { DELIVERY_TYPES } from "@/lib/delivery";
 import { cedis } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Products" };
@@ -26,12 +27,14 @@ export default async function Products({ searchParams }: PageProps<"/admin/produ
     <>
       <PageHeader title="Products" description="Everything you sell, with prices and free stock.">
         <ExportLink resource="products" params={params} />
+        <Button asChild variant="outline"><Link href="/admin/products/import">Import review</Link></Button>
         <Button asChild><Link href="/admin/products/new"><Plus aria-hidden />Add product</Link></Button>
       </PageHeader>
       <Filters params={params} search="Name or stock code" selects={[
         { name: "status", label: "Draft and published", options: [["published", "Published"], ["draft", "Draft"], ["archived", "Archived"]] },
         { name: "availability", label: "Any availability", options: [["available", "Available"], ["preorder", "Pre-order"], ["out_of_stock", "Out of stock"]] },
         { name: "category", label: "Any category", options: categories.map((c) => [c.id, c.name]) },
+        { name: "delivery", label: "Any delivery", options: Object.entries(DELIVERY_TYPES) },
         { name: "stock", label: "Any stock level", options: [["low", "Low stock"], ["out", "Out of stock"]] },
         { name: "sort", label: "Newest first", options: [["name", "By name"], ["price", "By price"]] },
       ]} />
@@ -86,6 +89,7 @@ export default async function Products({ searchParams }: PageProps<"/admin/produ
               <option value="" disabled>With ticked products…</option>
               {Object.entries(BULK).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
+            <input name="minimum" type="number" min="0.01" step="0.01" placeholder="Minimum GH₵" aria-label="Minimum delivery fee, for a custom minimum" className={`${control} w-40`} />
             <Button variant="outline">Apply</Button>
           </div>
         </ActionForm>
