@@ -57,3 +57,7 @@ Order updates appear in the customer's account, with a sound and a pop-up while 
 - Every staff page and action checks a permission from `lib/roles.ts`. Every new account is a customer.
 - Prices and quantities come from the database. Orders, stock and payments change only inside Firestore transactions.
 - Audit records are written for staff changes; nothing in the app edits or deletes them.
+
+## Pictures
+
+`lib/image-loader.ts` asks Cloudinary for each picture at the width the screen needs, as WebP or AVIF where the browser takes it. Each banner in `public/banners` has an `-828.webp` copy for phones: add one when you add a banner file. The shop's catalogue is held for 30 seconds and dropped at once after a staff change.

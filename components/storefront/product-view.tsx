@@ -63,7 +63,7 @@ export function ProductView({ product, images, variants, ready, whatsapp, wished
           }}
           className={cn("relative block aspect-square w-full overflow-hidden rounded-card bg-muted", zoom ? "cursor-zoom-out" : "cursor-zoom-in")}>
           {image
-            ? <Image src={image.url} alt={image.alt || product.name} fill priority sizes="(min-width: 768px) 540px, 100vw"
+            ? <Image src={image.url} alt={image.alt || product.name} fill priority sizes={zoom ? "1440px" : "(min-width: 768px) 540px, 100vw"}
                 className="object-cover transition-transform duration-300 ease-brand" style={{ transformOrigin: zoom ?? "center", transform: zoom ? "scale(2.2)" : undefined }} />
             : <Package aria-hidden className="absolute inset-0 m-auto size-16 text-muted-foreground" />}
           {image && <span aria-hidden className="absolute right-3 bottom-3 grid size-10 place-items-center rounded-full bg-surface/90">{zoom ? <ZoomOut className="size-5" /> : <ZoomIn className="size-5" />}</span>}

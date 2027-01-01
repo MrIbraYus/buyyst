@@ -11,7 +11,10 @@ import { cedis, day } from "@/lib/format";
 import { quoteCart, type CartLine } from "./actions";
 import { removeFromCart, setQuantity, useCart } from "./store";
 
-/** The cart with live prices. `lines` is null while they load. */
+/**
+ * The cart with live prices. `lines` is null only until there is something to show: while a change is being priced,
+ * the last prices stay on screen with the new quantities, so the page does not blink.
+ */
 export function useQuote() {
   const cart = useCart();
   const key = cart ? JSON.stringify(cart.items) : null;
@@ -25,8 +28,14 @@ export function useQuote() {
       .catch(() => current && setQuote({ key, lines: "failed" }));
     return () => { current = false; };
   }, [key, attempt]);
-  const fresh = quote?.key === key ? quote.lines : null;
-  return { items: cart?.items ?? null, lines: fresh === "failed" ? null : fresh, failed: fresh === "failed", retry: () => { setQuote(undefined); setAttempt((n) => n + 1); } };
+  const failed = quote?.key === key && quote.lines === "failed";
+  const known = quote && quote.lines !== "failed" ? quote.lines : [];
+  const shown = cart?.items.map((item) => {
+    const line = known.find((l) => l.variantId === item.variantId);
+    return line && { ...line, quantity: item.quantity };
+  });
+  const lines = !failed && shown?.every((line) => line !== undefined) ? (shown as CartLine[]) : null;
+  return { items: cart?.items ?? null, lines, failed, retry: () => { setQuote(undefined); setAttempt((n) => n + 1); } };
 }
 
 export const subtotalOf = (lines: CartLine[]) => lines.reduce((sum, l) => sum + l.price * l.quantity, 0);

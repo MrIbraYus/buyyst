@@ -1,5 +1,6 @@
 import { BottomNav } from "@/components/storefront/bottom-nav";
 import { Footer } from "@/components/storefront/footer";
+import { FooterGate } from "@/components/storefront/footer-gate";
 import { Header } from "@/components/storefront/header";
 import { CartSync } from "@/features/cart/indicator";
 import { NotificationAlerts } from "@/features/notifications/alerts";
@@ -17,7 +18,7 @@ export default async function StorefrontLayout({ children }: { children: React.R
       <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-lime focus:p-3">Skip to content</a>
       <Header />
       <main id="content" className="min-h-[70dvh]">{children}</main>
-      <Footer />
+      <FooterGate><Footer /></FooterGate>
       <BottomNav />
       {session && <NotificationAlerts userId={session.user.id} />}
     </>
