@@ -6,6 +6,8 @@ import { getFulfilment } from "@/features/catalogue/queries";
 import { CheckoutForm } from "@/features/checkout/form";
 import { paymentsOpen } from "@/features/checkout/payments";
 import { requireUser } from "@/lib/auth";
+import { ShieldCheck } from "lucide-react";
+import { PageHeader } from "@/components/storefront/page-header";
 
 export const metadata: Metadata = { title: "Checkout", robots: { index: false } };
 
@@ -19,7 +21,7 @@ export default async function Checkout() {
 
   return (
     <div className="mx-auto max-w-2xl px-4 pt-6">
-      <h1 className="text-2xl font-bold text-heading">Checkout</h1>
+      <PageHeader icon={ShieldCheck} title="Checkout" text="Payment is handled securely by Paystack." className="mb-0" />
       <details open={!ready} className="mt-5 rounded-card border bg-surface">
         <summary className="cursor-pointer p-4">
           <span className="font-bold">Contact details</span>

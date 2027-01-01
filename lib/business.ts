@@ -12,7 +12,7 @@ export const BUSINESS = {
 } as const;
 
 export type BusinessSettings = {
-  phone: string; whatsapp: string; email: string; website: string; address: string; map_url: string;
+  phone: string; whatsapp: string; email: string; enquiries_email: string; orders_email: string; returns_email: string; website: string; address: string; map_url: string;
   hours: string; response_target: string; coverage: string;
   legal_name: string; registration_number: string; registration_place: string; tax_number: string; digital_address: string;
   show_registration: boolean;
@@ -21,7 +21,8 @@ export type BusinessSettings = {
 };
 
 export const DEFAULT_SETTINGS: BusinessSettings = {
-  phone: BUSINESS.phone, whatsapp: BUSINESS.whatsapp, email: "", website: "",
+  phone: BUSINESS.phone, whatsapp: BUSINESS.whatsapp, email: "support@buyyst.online", enquiries_email: "info@buyyst.online", orders_email: "orders@buyyst.online", returns_email: "returns@buyyst.online",
+  website: "https://buyyst.online",
   address: "Kwadaso, Kumasi, Ashanti Region, Ghana",
   map_url: "https://www.google.com/maps?q=6.68925993626036,-1.6626481889446",
   hours: "Monday to Friday, 9 am to 6 pm\nSaturday, 9 am to 2 pm",

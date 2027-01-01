@@ -5,4 +5,5 @@ export function firebaseEnv() {
   return projectId && clientEmail && key && apiKey ? { projectId, clientEmail, privateKey: key.replace(/\\n/g, "\n"), apiKey } : null;
 }
 
-export const siteUrl = () => (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
+/** The shop's own address: used in links sent to Paystack and Firebase, and in what search engines are told. */
+export const siteUrl = () => (process.env.NEXT_PUBLIC_SITE_URL || (process.env.NODE_ENV === "production" ? "https://buyyst.online" : "http://localhost:3000")).replace(/\/$/, "");

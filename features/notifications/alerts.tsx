@@ -91,7 +91,7 @@ const subscribe = (listener: () => void) => {
 export function SoundToggle() {
   const off = useSyncExternalStore(subscribe, muted, () => false);
   return (
-    <label className="mb-3 flex min-h-11 items-center gap-3 text-sm font-semibold">
+    <label className="flex min-h-11 items-center gap-3 text-sm font-semibold">
       <input type="checkbox" className="size-5 accent-primary" checked={!off} onChange={(e) => {
         try { localStorage.setItem(MUTED, e.target.checked ? "0" : "1"); } catch { return; }
         listeners.forEach((l) => l());

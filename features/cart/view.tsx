@@ -1,7 +1,7 @@
 "use client";
 import Image from "next/image";
 import Link from "next/link";
-import { Minus, Package, Plus, Trash2 } from "lucide-react";
+import { Minus, Package, Plus, Trash2, ShoppingBag } from "lucide-react";
 import { useEffect, useState } from "react";
 import { EmptyState } from "@/components/storefront/empty-state";
 import { Badge } from "@/components/ui/badge";
@@ -61,7 +61,7 @@ export function CartView() {
     </p>
   );
   if (failed) return <EmptyState title="We could not load your cart"><Button onClick={retry} className="mt-3">Try again</Button></EmptyState>;
-  if (items && !items.length) return <>{undo}<EmptyState title="Your cart is empty"><Link href="/shop" className="font-semibold underline">Browse the shop</Link></EmptyState></>;
+  if (items && !items.length) return <>{undo}<EmptyState icon={ShoppingBag} title="Your cart is empty"><Link href="/shop" className="font-semibold underline">Browse the shop</Link></EmptyState></>;
   if (!lines) return <div role="status" className="space-y-3"><span className="sr-only">Loading your cart</span><Skeleton className="h-28" /><Skeleton className="h-28" /></div>;
 
   const blocked = lines.some((l) => l.problem);

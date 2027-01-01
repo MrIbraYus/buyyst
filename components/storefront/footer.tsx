@@ -36,6 +36,7 @@ export async function Footer() {
               <MessageCircle aria-hidden className="size-5" /> Chat on WhatsApp
             </a>
             <a href={`tel:${contact.phone}`} className="py-2 text-center font-semibold underline-offset-4 hover:underline">{phoneLabel(contact.phone)}</a>
+            {contact.email && <a href={`mailto:${contact.email}`} className="py-2 text-center font-semibold break-all underline-offset-4 hover:underline">{contact.email}</a>}
           </div>
         </div>
         <ul className="mt-6 grid grid-cols-3 gap-2 text-center">

@@ -8,6 +8,8 @@ import { paymentLabel } from "@/features/orders/status";
 import { Destination, ItemStatus, StatusBadge, Timeline } from "@/features/orders/view";
 import { requireUser } from "@/lib/auth";
 import { cedis, moment } from "@/lib/format";
+import { CreditCard, MapPin, Package, Truck } from "lucide-react";
+import { PageHeader } from "@/components/storefront/page-header";
 
 export const metadata: Metadata = { title: "Order details", robots: { index: false } };
 
@@ -21,10 +23,9 @@ export default async function Order({ params }: PageProps<"/account/orders/[id]"
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-bold text-heading">{order.reference}</h1>
+      <PageHeader icon={Package} title={order.reference} text={`${order.order_items.length} ${order.order_items.length === 1 ? "item" : "items"} · ${cedis(order.total_minor)}`} className="mb-0">
         <StatusBadge status={order.fulfilment_status} />
-      </div>
+      </PageHeader>
       <ul className={`${card} space-y-4`}>
         {order.order_items.map((i) => (
           <li key={i.id} className="flex gap-3">
@@ -35,7 +36,7 @@ export default async function Order({ params }: PageProps<"/account/orders/[id]"
         ))}
       </ul>
       <section className={card}>
-        <h2 className="mb-2 font-bold">Payment</h2>
+        <h2 className="mb-2 flex items-center gap-2 font-bold"><CreditCard aria-hidden className="size-5 text-heading" />Payment</h2>
         <p>{paymentLabel(order)}{paid?.verified_at && ` on ${moment(paid.verified_at)}`}{paid?.channel && ` by ${paid.channel.replace("_", " ")}`}</p>
         <dl className="mt-2 text-sm">
           <div className="flex justify-between"><dt>Subtotal</dt><dd>{cedis(order.subtotal_minor)}</dd></div>
@@ -44,8 +45,8 @@ export default async function Order({ params }: PageProps<"/account/orders/[id]"
         </dl>
         {["pending", "failed"].includes(order.payment_status) && order.fulfilment_status !== "cancelled" && <Button asChild className="mt-3 w-full"><Link href={`/checkout/${order.id}`}>Pay now</Link></Button>}
       </section>
-      <section className={card}><h2 className="mb-2 font-bold">{order.method === "delivery" ? "Delivery to" : "Pickup from"}</h2><Destination order={order} /></section>
-      <section className={card}><h2 className="mb-3 font-bold">Progress</h2><Timeline entries={order.order_status_history} /></section>
+      <section className={card}><h2 className="mb-2 flex items-center gap-2 font-bold"><MapPin aria-hidden className="size-5 text-heading" />{order.method === "delivery" ? "Delivery to" : "Pickup from"}</h2><Destination order={order} /></section>
+      <section className={card}><h2 className="mb-3 flex items-center gap-2 font-bold"><Truck aria-hidden className="size-5 text-heading" />Progress</h2><Timeline entries={order.order_status_history} /></section>
     </div>
   );
 }

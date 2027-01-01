@@ -24,7 +24,9 @@ export default async function Order({ params, searchParams }: PageProps<"/checko
   return (
     <div className="mx-auto max-w-2xl px-4 pt-10">
       <div className="text-center">
-        <Icon aria-hidden className={paid ? "mx-auto size-16 animate-pop rounded-full bg-lime text-forest" : "mx-auto size-14 text-tangerine"} />
+        <span className={`mx-auto grid size-24 animate-pop place-items-center rounded-full ${paid ? "bg-lime/25" : "bg-tangerine/20"}`}>
+          <span className={`grid size-16 place-items-center rounded-full text-forest ${paid ? "bg-lime" : "bg-tangerine"}`}><Icon aria-hidden className="size-9" /></span>
+        </span>
         <h1 className="mt-4 text-2xl font-bold text-heading">{paid ? "Order confirmed" : order.payment_status === "failed" ? "Payment did not go through" : "Waiting for payment"}</h1>
         <p className="mt-2 text-muted-foreground">Order {order.reference}</p>
         <p className="mt-2">

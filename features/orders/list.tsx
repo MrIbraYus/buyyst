@@ -12,7 +12,7 @@ export function OrderList({ orders, base }: { orders: Order[]; base: string }) {
     <ul className="divide-y rounded-card border bg-surface">
       {orders.map((o) => (
         <li key={o.id}>
-          <Link href={`${base}/${o.id}`} className="flex items-center gap-3 p-4">
+          <Link href={`${base}/${o.id}`} className="flex items-start gap-3 p-4">
             <span className="relative shrink-0">
               <ItemPicture url={o.order_items[0]?.image_url ?? null} size="lg" />
               {o.order_items.length > 1 && <span className="absolute -right-1 -bottom-1 rounded-full bg-lime px-1.5 text-xs font-bold text-forest">+{o.order_items.length - 1}</span>}
@@ -21,8 +21,8 @@ export function OrderList({ orders, base }: { orders: Order[]; base: string }) {
               <span className="block font-semibold">{o.reference}</span>
               <span className="line-clamp-1 text-sm">{o.order_items.map((i) => i.product_name).join(", ")}</span>
               <span className="block text-sm text-muted-foreground">{[o.contact_name, day(o.created_at), PAYMENT_LABEL[o.payment_status]].filter(Boolean).join(" · ")}</span>
+              <span className="mt-1 flex flex-wrap items-center justify-between gap-2"><span className="font-display font-bold">{cedis(o.total_minor)}</span><StatusBadge status={o.fulfilment_status} /></span>
             </span>
-            <span className="flex flex-col items-end gap-1"><span className="font-semibold">{cedis(o.total_minor)}</span><StatusBadge status={o.fulfilment_status} /></span>
           </Link>
         </li>
       ))}

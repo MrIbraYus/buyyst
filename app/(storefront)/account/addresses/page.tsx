@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { deleteAddress, makeDefaultAddress } from "@/features/account/actions";
 import { listAddresses } from "@/features/account/queries";
 import { requireUser } from "@/lib/auth";
+import { MapPin, Plus } from "lucide-react";
+import { PageHeader } from "@/components/storefront/page-header";
 
 export const metadata: Metadata = { title: "Saved addresses", robots: { index: false } };
 
@@ -14,15 +16,14 @@ export default async function Addresses() {
   const data = await listAddresses(db, user.id);
   return (
     <>
-      <div className="mb-5 flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold text-heading">Saved addresses</h1>
-        <Button asChild><Link href="/account/addresses/new">Add address</Link></Button>
-      </div>
-      {data.length === 0 && <EmptyState title="No saved addresses">Add one to make ordering quicker.</EmptyState>}
+      <PageHeader icon={MapPin} title="Saved addresses" text="Where your orders should go.">
+        <Button asChild variant="accent" className="w-full sm:w-auto"><Link href="/account/addresses/new"><Plus aria-hidden /> Add address</Link></Button>
+      </PageHeader>
+      {data.length === 0 && <EmptyState icon={MapPin} title="No saved addresses">Add one to make ordering quicker.</EmptyState>}
       <ul className="space-y-3">
         {data.map((a) => (
           <li key={a.id} className="rounded-card border bg-surface p-4">
-            <p className="flex items-center gap-2 font-bold">{a.recipient_name}{a.is_default && <Badge variant="available">Default</Badge>}</p>
+            <p className="flex items-center gap-2 font-bold"><MapPin aria-hidden className="size-5 shrink-0 text-heading" />{a.recipient_name}{a.is_default && <Badge variant="available">Default</Badge>}</p>
             <p className="text-sm">{[a.street, a.city, a.region].filter(Boolean).join(", ")}</p>
             <p className="text-sm text-muted-foreground">{[a.ghana_post_gps, a.landmark].filter(Boolean).join(" · ")}</p>
             <div className="mt-3 flex flex-wrap items-start gap-2">

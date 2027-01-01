@@ -10,6 +10,7 @@ const READY = ["Your order number", "The item name", "What you would like us to 
 
 export default async function Contact() {
   const contact = await getBusiness();
+  const other = ([["Orders", contact.orders_email], ["Returns", contact.returns_email], ["General enquiries", contact.enquiries_email]] as const).filter(([, address]) => address);
   const ways = [
     { icon: MessageCircle, title: "WhatsApp", value: phoneLabel(contact.whatsapp), text: "Best for photos and product questions.", href: whatsappLink(contact.whatsapp), colour: "bg-lime" },
     { icon: Phone, title: "Call us", value: phoneLabel(contact.phone), text: "Orders, delivery and pickup.", href: `tel:${contact.phone}`, colour: "bg-ice" },
@@ -30,6 +31,14 @@ export default async function Contact() {
           </li>
         ))}
       </ul>
+      {other.length > 0 && (
+        <section className="mt-3 rounded-card border bg-surface p-6">
+          <h2 className="flex items-center gap-2 text-lg font-bold text-heading"><Mail aria-hidden className="size-5" />Email the right team</h2>
+          <ul className="mt-2 divide-y text-sm">
+            {other.map(([label, address]) => <li key={label} className="flex flex-wrap items-center justify-between gap-x-4"><span className="text-muted-foreground">{label}</span><a href={`mailto:${address}`} className="py-2 font-semibold break-all underline underline-offset-4">{address}</a></li>)}
+          </ul>
+        </section>
+      )}
       {(contact.hours || contact.address) && (
         <div className="mt-3 grid gap-3 md:grid-cols-2">
           {contact.hours && (

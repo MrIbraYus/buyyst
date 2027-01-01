@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Montserrat, Plus_Jakarta_Sans } from "next/font/google";
 import { THEME_SCRIPT } from "@/lib/theme-script";
 import { BUSINESS } from "@/lib/business";
+import { siteUrl } from "@/lib/env";
 import { Welcome } from "@/components/welcome";
 import "./globals.css";
 
@@ -9,6 +10,7 @@ const heading = Montserrat({ subsets: ["latin"], variable: "--font-heading", dis
 const body = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-body", display: "swap" });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl()),
   title: { default: `${BUSINESS.name} | Shop in ${BUSINESS.country}`, template: `%s | ${BUSINESS.name}` },
   description: "Shop available and pre-order products with delivery or pickup across Ghana.",
   appleWebApp: { capable: true, title: BUSINESS.name, statusBarStyle: "default" },

@@ -5,6 +5,8 @@ import { OrderFilter, OrderList } from "@/features/orders/list";
 import { FULFILMENT_LABEL } from "@/features/orders/status";
 import { customerOrders } from "@/features/orders/queries";
 import { requireUser } from "@/lib/auth";
+import { Package } from "lucide-react";
+import { PageHeader } from "@/components/storefront/page-header";
 
 export const metadata: Metadata = { title: "My orders", robots: { index: false } };
 
@@ -19,10 +21,10 @@ export default async function Orders({ searchParams }: PageProps<"/account/order
 
   return (
     <>
-      <h1 className="mb-4 text-2xl font-bold text-heading">My orders</h1>
+      <PageHeader icon={Package} title="My orders" text={data.length ? `${data.length} ${data.length === 1 ? "order" : "orders"} so far` : "Everything you buy is tracked here."} />
       <OrderFilter action="/account/orders" q={q} status={status} options={Object.entries(FULFILMENT_LABEL)} placeholder="Order number or product" />
       {orders.length ? <OrderList orders={orders} base="/account/orders" />
-        : <EmptyState title={data.length ? "No orders match" : "No orders yet"}><Link href={data.length ? "/account/orders" : "/shop"} className="font-semibold underline">{data.length ? "Clear the search" : "Browse the shop"}</Link></EmptyState>}
+        : <EmptyState icon={Package} title={data.length ? "No orders match" : "No orders yet"}><Link href={data.length ? "/account/orders" : "/shop"} className="font-semibold underline">{data.length ? "Clear the search" : "Browse the shop"}</Link></EmptyState>}
     </>
   );
 }

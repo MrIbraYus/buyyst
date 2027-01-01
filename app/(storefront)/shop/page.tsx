@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
-import { SlidersHorizontal } from "lucide-react";
+import { SlidersHorizontal, Search, Store, Tag } from "lucide-react";
 import { EmptyState } from "@/components/storefront/empty-state";
 import { ProductGrid } from "@/components/storefront/product-card";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { shopParams, SORTS, type ShopParams } from "@/features/catalogue/params";
 import { listCategories, listProducts, PAGE_SIZE } from "@/features/catalogue/queries";
+import { PageHeader } from "@/components/storefront/page-header";
 
 export const metadata: Metadata = { title: "Shop" };
 
@@ -30,7 +31,7 @@ export default async function Shop({ searchParams }: PageProps<"/shop">) {
 
   return (
     <div className="mx-auto max-w-6xl px-4 pt-6">
-      <h1 className="text-2xl font-bold text-heading">{title}</h1>
+      <PageHeader icon={params.offers ? Tag : params.q ? Search : Store} title={title} className="mb-0" />
 
       <details className="group mt-4 rounded-card border bg-surface">
         <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 font-semibold">

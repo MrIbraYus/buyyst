@@ -10,6 +10,7 @@ import { Section } from "@/components/storefront/section";
 import { availabilityOf, priceOf } from "@/features/catalogue/product";
 import { getBusiness, getFulfilment, getProduct, listProducts } from "@/features/catalogue/queries";
 import { getSession } from "@/lib/auth";
+import { siteUrl } from "@/lib/env";
 import { day } from "@/lib/format";
 
 export async function generateMetadata({ params }: PageProps<"/product/[slug]">): Promise<Metadata> {
@@ -17,7 +18,7 @@ export async function generateMetadata({ params }: PageProps<"/product/[slug]">)
   if (!product) return { title: "Product not found" };
   const description = product.short_description || product.description.slice(0, 160);
   const images = product.product_images.slice(0, 1).map((i) => i.url);
-  return { title: product.name, description, openGraph: { title: product.name, description, images } };
+  return { title: product.name, description, alternates: { canonical: `/product/${product.slug}` }, openGraph: { title: product.name, description, images } };
 }
 
 /** "<" is escaped so that product text cannot close the script tag. */
@@ -43,8 +44,8 @@ export default async function ProductPage({ params }: PageProps<"/product/[slug]
         image: product.product_images.map((i) => i.url), sku: product.product_variants[0]?.sku,
         offers: { "@type": "Offer", priceCurrency: "GHS", price: (priceOf(product).now / 100).toFixed(2), availability: `https://schema.org/${schema}` } })}
       {jsonLd({ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
-        { "@type": "ListItem", position: 1, name: "Shop", item: "/shop" },
-        ...(category ? [{ "@type": "ListItem", position: 2, name: category.name, item: `/shop?category=${category.slug}` }] : []),
+        { "@type": "ListItem", position: 1, name: "Shop", item: `${siteUrl()}/shop` },
+        ...(category ? [{ "@type": "ListItem", position: 2, name: category.name, item: `${siteUrl()}/shop?category=${category.slug}` }] : []),
         { "@type": "ListItem", position: category ? 3 : 2, name: product.name },
       ] })}
 

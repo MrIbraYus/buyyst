@@ -1,13 +1,14 @@
 import Link from "next/link";
-import { Heart, ShoppingBag, UserRound } from "lucide-react";
+import { Bell, Heart, ShoppingBag, UserRound } from "lucide-react";
 import { Logo, ThemeToggle } from "@/components/theme";
 import { Button } from "@/components/ui/button";
 import { CartCount } from "@/features/cart/indicator";
 import { listCategories } from "@/features/catalogue/queries";
+import { unreadCount } from "@/lib/auth";
 import { SearchBox } from "./search-box";
 
 export async function Header() {
-  const categories = await listCategories();
+  const [categories, unread] = await Promise.all([listCategories(), unreadCount().catch(() => 0)]);
   return (
     <header className="site-header sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3">
@@ -21,6 +22,12 @@ export async function Header() {
         <div className="order-last w-full md:order-none md:w-auto md:flex-1"><SearchBox /></div>
         <div className="ml-auto flex gap-1 md:gap-2">
           <ThemeToggle />
+          <Button asChild variant="ghost" size="icon" className="relative">
+            <Link href="/account/notifications" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}>
+              <Bell />
+              {unread > 0 && <span aria-hidden className="absolute top-1 right-1 grid h-5 min-w-5 place-items-center rounded-full bg-tangerine px-1 text-xs font-bold text-forest">{unread > 9 ? "9+" : unread}</span>}
+            </Link>
+          </Button>
           <Button asChild variant="ghost" size="icon"><Link href="/wishlist" aria-label="Wishlist"><Heart /></Link></Button>
           <Button asChild variant="ghost" size="icon" className="hidden md:inline-flex"><Link href="/account" aria-label="Account"><UserRound /></Link></Button>
           <Button asChild variant="ghost" size="icon" className="relative hidden md:inline-flex"><Link href="/cart" aria-label="Cart" data-cart><ShoppingBag /><CartCount /></Link></Button>

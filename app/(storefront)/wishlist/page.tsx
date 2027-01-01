@@ -7,6 +7,8 @@ import { toggleWishlist } from "@/features/cart/actions";
 import { wishlist } from "@/features/cart/queries";
 import { listProductsByIds } from "@/features/catalogue/queries";
 import { requireUser } from "@/lib/auth";
+import { Heart } from "lucide-react";
+import { PageHeader } from "@/components/storefront/page-header";
 
 export const metadata: Metadata = { title: "Wishlist", robots: { index: false } };
 
@@ -15,8 +17,8 @@ export default async function Wishlist() {
   const products = await listProductsByIds(await wishlist(db, user.id));
   return (
     <div className="mx-auto max-w-6xl px-4 pt-6">
-      <h1 className="mb-5 text-2xl font-bold text-heading">Wishlist</h1>
-      {!products.length && <EmptyState title="Nothing saved yet"><Link href="/shop" className="font-semibold underline">Browse the shop</Link></EmptyState>}
+      <PageHeader icon={Heart} title="Wishlist" text={products.length ? `${products.length} saved for later` : "Save what you like for later."} />
+      {!products.length && <EmptyState icon={Heart} title="Nothing saved yet"><Link href="/shop" className="font-semibold underline">Browse the shop</Link></EmptyState>}
       <ul className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 lg:grid-cols-4">
         {products.map((p) => (
           <li key={p.id}>

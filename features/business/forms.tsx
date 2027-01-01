@@ -10,7 +10,10 @@ type PolicyValues = z.input<typeof policySchema>;
 const businessFields: Field<BusinessValues>[] = [
   { name: "phone", label: "Phone number", type: "tel", group: "Contact" },
   { name: "whatsapp", label: "WhatsApp number", type: "tel" },
-  { name: "email", label: "Email address", type: "email", optional: true },
+  { name: "email", label: "Customer support email", type: "email", optional: true },
+  { name: "enquiries_email", label: "General enquiries email", type: "email", optional: true },
+  { name: "orders_email", label: "Orders email", type: "email", optional: true },
+  { name: "returns_email", label: "Returns email", type: "email", optional: true },
   { name: "website", label: "Website", optional: true },
   { name: "address", label: "Business address", optional: true },
   { name: "map_url", label: "Map link", optional: true },

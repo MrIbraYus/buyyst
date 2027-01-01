@@ -5,6 +5,8 @@ import { ItemPicture } from "@/features/orders/item-picture";
 import { ItemStatus } from "@/features/orders/view";
 import { customerOrders, waitingPreorders } from "@/features/orders/queries";
 import { requireUser } from "@/lib/auth";
+import { Clock } from "lucide-react";
+import { PageHeader } from "@/components/storefront/page-header";
 
 export const metadata: Metadata = { title: "My pre-orders", robots: { index: false } };
 
@@ -14,8 +16,8 @@ export default async function Preorders() {
 
   return (
     <>
-      <h1 className="mb-4 text-2xl font-bold text-heading">My pre-orders</h1>
-      {!data.length && <EmptyState title="No pre-orders waiting"><Link href="/shop?availability=preorder" className="font-semibold underline">See pre-order products</Link></EmptyState>}
+      <PageHeader icon={Clock} title="My pre-orders" text={data.length ? `${data.length} ${data.length === 1 ? "item" : "items"} on the way` : "Items you order ahead of stock."} />
+      {!data.length && <EmptyState icon={Clock} title="No pre-orders waiting"><Link href="/shop?availability=preorder" className="font-semibold underline">See pre-order products</Link></EmptyState>}
       <ul className="space-y-3">
         {data.map((i) => (
           <li key={i.id}>

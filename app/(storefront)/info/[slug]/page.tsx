@@ -58,6 +58,11 @@ async function Fulfilment() {
   );
 }
 
+async function ReturnsEmail() {
+  const { returns_email } = await getBusiness();
+  return returns_email ? <p className="mt-8 rounded-card border bg-surface p-5 text-sm">To start a return, you can also email <a href={`mailto:${returns_email}`} className="font-semibold break-all underline underline-offset-4">{returns_email}</a> with your order number.</p> : null;
+}
+
 export default async function Info({ params }: PageProps<"/info/[slug]">) {
   const { slug } = await params;
   const page = await getInfoPage(slug);
@@ -95,6 +100,7 @@ export default async function Info({ params }: PageProps<"/info/[slug]">) {
         </div>
       </div>
       {slug === "delivery" && <Fulfilment />}
+      {slug === "returns" && <ReturnsEmail />}
       {["about", "terms", "privacy"].includes(slug) && <SellerDetails />}
       <HelpPanel />
       <RelatedPages slugs={page.related} />
