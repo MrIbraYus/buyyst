@@ -2,12 +2,13 @@
 import type { z } from "zod";
 import { Form, type Field } from "@/components/form";
 import { ENUMS } from "@/lib/types";
-import { saveContact, savePickup, saveProduct, saveZone } from "./actions";
-import { contactSchema, pickupSchema, productSchema, zoneSchema } from "./schemas";
+import { saveContact, saveFaq, savePickup, saveProduct, saveZone } from "./actions";
+import { contactSchema, faqSchema, pickupSchema, productSchema, zoneSchema } from "./schemas";
 
 type Pickup = z.input<typeof pickupSchema>;
 type Zone = z.input<typeof zoneSchema>;
 type Contact = z.input<typeof contactSchema>;
+type FaqValues = z.input<typeof faqSchema>;
 export type ProductValues = z.input<typeof productSchema>;
 
 const pickupFields: Field<Pickup>[] = [
@@ -33,6 +34,15 @@ export function PickupForm({ id, values }: { id: string | null; values: Pickup }
 }
 export function ZoneForm({ id, values }: { id: string | null; values: Zone }) {
   return <Form schema={zoneSchema} fields={zoneFields} defaults={values} submit="Save delivery area" action={(v) => saveZone(id, v)} />;
+}
+const faqFields: Field<FaqValues>[] = [
+  { name: "topic", label: "Topic", hint: "Questions with the same topic are listed together." },
+  { name: "question", label: "Question" }, { name: "answer", label: "Answer", type: "textarea" },
+  { name: "position", label: "Order", hint: "Lower numbers come first, across all topics." },
+  { name: "is_published", label: "Show to customers", type: "checkbox" },
+];
+export function FaqForm({ id, values }: { id: string | null; values: FaqValues }) {
+  return <Form schema={faqSchema} fields={faqFields} defaults={values} submit="Save question" action={(v) => saveFaq(id, v)} />;
 }
 export function ContactForm({ values }: { values: Contact }) {
   return <Form schema={contactSchema} fields={contactFields} defaults={values} submit="Save contact details" action={saveContact} />;

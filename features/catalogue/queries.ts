@@ -111,7 +111,7 @@ export async function getFulfilment() {
 export async function listFaqs() {
   const fb = firebase();
   if (!fb) return [];
-  return (await rows<Faq>(fb.db.collection("faqs").where("is_published", "==", true))).sort((a, b) => a.topic.localeCompare(b.topic) || a.position - b.position);
+  return (await rows<Faq>(fb.db.collection("faqs").where("is_published", "==", true))).sort((a, b) => a.position - b.position);
 }
 
 export async function listProductsByIds(ids: string[]) {

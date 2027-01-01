@@ -27,6 +27,7 @@ export function CheckoutForm({ addresses, zones, pickups, preferredPickup, ready
   const [addressId, setAddressId] = useState(addresses.find((a) => a.is_default)?.id ?? addresses[0]?.id ?? "");
   const [zoneId, setZoneId] = useState("");
   const [pickupId, setPickupId] = useState(pickups.find((p) => p.id === preferredPickup)?.id ?? pickups[0]?.id ?? "");
+  const [search, setSearch] = useState("");
   const [message, setMessage] = useState<string>();
   const [pending, start] = useTransition();
 
@@ -36,6 +37,9 @@ export function CheckoutForm({ addresses, zones, pickups, preferredPickup, ready
 
   const address = addresses.find((a) => a.id === addressId);
   const areas = zones.filter((z) => z.region === address?.region);
+  const words = search.trim().toLowerCase();
+  // The chosen point stays on screen, so a search never hides what will be used.
+  const points = pickups.filter((p) => p.id === pickupId || `${p.name} ${p.address}`.toLowerCase().includes(words));
   const zone = areas.find((z) => z.id === zoneId) ?? (areas.length === 1 ? areas[0] : undefined);
   const subtotal = subtotalOf(lines);
   const fee = method === "pickup" ? 0 : zone ? zone.fee_minor : null;
@@ -86,14 +90,18 @@ export function CheckoutForm({ addresses, zones, pickups, preferredPickup, ready
               </select>
             </label>
           )}
-          {zone?.estimated_period && <p className="mt-2 text-sm text-muted-foreground">Estimated delivery: {zone.estimated_period}, after your order is ready.</p>}
-          {address && fee === null && !(areas.length && !zone) && <p className="mt-3 rounded-control bg-tangerine/20 p-3 text-sm">The delivery fee for this address is not included in this payment. We will call you to agree it before delivering.</p>}
+          {zone?.estimated_period && <p className="mt-2 text-sm text-muted-foreground">Estimated delivery: {zone.estimated_period}. Timing starts once your order is ready.</p>}
+          {address && fee === null && !(areas.length && !zone) && <p className="mt-3 rounded-control bg-tangerine/20 p-3 text-sm">The delivery fee for this address is not included in this payment. We will call you to agree it before delivering, or you can ask us for a quote before paying.</p>}
         </Step>
       ) : (
         <Step title="Pickup point">
           {!pickups.length && <p className="text-muted-foreground">No pickup points are listed yet. Choose delivery.</p>}
-          <div className="space-y-2">
-            {pickups.map((p) => (
+          {pickups.length > 5 && (
+            <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by town or courier" aria-label="Search pickup points" className="mb-3 h-12 w-full rounded-control border border-input bg-surface px-4 text-base" />
+          )}
+          {words && !points.some((p) => `${p.name} ${p.address}`.toLowerCase().includes(words)) && <p className="mb-2 text-sm text-muted-foreground">No pickup point matches that search.</p>}
+          <div className="max-h-96 space-y-2 overflow-y-auto">
+            {points.map((p) => (
               <label key={p.id} className={option}>
                 <input type="radio" name="pickup" checked={p.id === pickupId} onChange={() => setPickupId(p.id)} className="accent-primary" />
                 <span className="text-sm"><span className="block text-base font-semibold">{p.name}</span>{p.address}<br />{p.opening_hours} · {p.contact_phone}{p.instructions && <span className="block text-muted-foreground">{p.instructions}</span>}</span>
@@ -121,6 +129,7 @@ export function CheckoutForm({ addresses, zones, pickups, preferredPickup, ready
           {(message || missing) && <p role="alert" className="mt-3 text-sm text-destructive">{message ?? missing}</p>}
           <Button size="lg" className="mt-4 w-full" disabled={pending || !!missing || !open || !checkoutId} onClick={submit}>{pending ? "Please wait…" : "Pay with Mobile Money or card"}</Button>
           <p className="mt-2 text-center text-xs text-muted-foreground">{open ? "You will pay securely on Paystack. Buyyst never sees your card or PIN." : "Online payment is not open yet."}</p>
+          <p className="mt-2 text-center text-xs text-muted-foreground">You must be 18 or older to order. Read our <Link href="/info/terms" className="underline">terms</Link>, <Link href="/info/returns" className="underline">returns</Link> and <Link href="/info/preorder-policy" className="underline">pre-order</Link> policies before you pay.</p>
         </div>
       </Step>
     </>

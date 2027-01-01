@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import * as catalogue from "../features/admin/catalogue";
 import { pageNumbers } from "../features/admin/list";
-import { dailySales, paginate, purchases } from "../features/admin/queries";
-import { bannerSchema, newProductSchema, productSchema, variantSchema, zoneSchema } from "../features/admin/schemas";
+import { dailySales, filterZones, paginate, purchases } from "../features/admin/queries";
+import { bannerSchema, faqSchema, newProductSchema, productSchema, variantSchema, zoneSchema } from "../features/admin/schemas";
 import { csv } from "../lib/csv";
-import type { Category, Order, Product } from "../lib/types";
+import type { Category, Order, Product, Zone } from "../lib/types";
 import { fakeFirestore } from "./support/firestore";
 
 const product = { name: "Fan", slug: "", category_id: "", short_description: "", description: "", price_minor: "120.50", sale_price_minor: "",
@@ -93,5 +93,29 @@ describe("dashboard figures and paging", () => {
     expect(paginate([], undefined)).toMatchObject({ from: 0, to: 0, pages: 1 });
     expect(pageNumbers(5, 9)).toEqual([1, "gap", 4, 5, 6, "gap", 9]);
     expect(pageNumbers(1, 2)).toEqual([1, 2]);
+  });
+});
+
+describe("delivery settings", () => {
+  const zone = (name: string, region: Zone["region"], is_active = false): Zone => ({ id: name, name, region, fee_minor: null, estimated_period: null, is_active });
+
+  it("finds areas by name, region and whether customers see them", () => {
+    const zones = [zone("Ejisu", "Ashanti"), zone("Tema", "Greater Accra", true), zone("Bekwai", "Ashanti", true)];
+    expect(filterZones(zones, { region: "Ashanti" }).map((z) => z.name)).toEqual(["Bekwai", "Ejisu"]);
+    expect(filterZones(zones, { region: "Ashanti", shown: "no" }).map((z) => z.name)).toEqual(["Ejisu"]);
+    expect(filterZones(zones, { q: "tem" }).map((z) => z.name)).toEqual(["Tema"]);
+  });
+
+  it("shows only the chosen places", async () => {
+    const db = fakeFirestore();
+    for (const name of ["a", "b"]) await db.collection("delivery_zones").doc(name).set(zone(name, "Ashanti"));
+    await catalogue.showPlaces(db, "delivery_zones", ["a"], true);
+    expect(db.dump<Zone>("delivery_zones").map((z) => z.is_active)).toEqual([true, false]);
+  });
+
+  it("checks a question before saving it", () => {
+    const faq = { topic: "Delivery", question: "Where?", answer: "Ghana.", position: "1", is_published: false };
+    expect(faqSchema.parse(faq).position).toBe(1);
+    expect(faqSchema.safeParse({ ...faq, answer: " " }).success).toBe(false);
   });
 });

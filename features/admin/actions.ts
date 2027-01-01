@@ -7,11 +7,13 @@ import { forgetCatalogue } from "@/features/catalogue/queries";
 import * as orders from "@/features/orders/service";
 import { requirePermission } from "@/lib/auth";
 import { destroyImage, ownImage, uploadTicket, type UploadTicket } from "@/lib/cloudinary";
+import { rows } from "@/lib/db";
 import { docId } from "@/lib/ids";
 import type { Permission } from "@/lib/roles";
-import { ENUMS } from "@/lib/types";
+import { ENUMS, type Pickup, type Zone } from "@/lib/types";
 import * as catalogue from "./catalogue";
-import { bannerSchema, categorySchema, contactSchema, newProductSchema, pickupSchema, productSchema, variantSchema, zoneSchema } from "./schemas";
+import { filterZones } from "./queries";
+import { bannerSchema, categorySchema, contactSchema, faqSchema, newProductSchema, pickupSchema, productSchema, variantSchema, zoneSchema } from "./schemas";
 
 /** Shows a staff change straight away. */
 function fresh() {
@@ -119,6 +121,38 @@ export async function savePickup(id: string | null, values: unknown) {
 
 export async function saveZone(id: string | null, values: unknown) {
   return savePlace("delivery_zones", zoneSchema, id, values);
+}
+
+/** Shows or hides every delivery area matching the search, or every pickup point. */
+export async function showPlaces(kind: "areas" | "points", filters: Record<string, string>, form: FormData) {
+  const { db, user } = await staff("settings.manage", "/admin/delivery");
+  const collection = kind === "areas" ? "delivery_zones" : "pickup_locations";
+  const shown = form.get("shown") === "yes";
+  const found = kind === "areas" ? filterZones(await rows<Zone>(db.collection(collection)), filters) : await rows<Pickup>(db.collection(collection));
+  await catalogue.showPlaces(db, collection, found.map((p) => p.id), shown);
+  await orders.audit(db, user.id, `${collection}.${shown ? "show" : "hide"}`, collection, "many", { count: found.length });
+  fresh();
+}
+
+export async function saveFaq(id: string | null, values: unknown): Promise<Result> {
+  const { db, user } = await staff("support.manage", "/admin/faqs");
+  const parsed = faqSchema.safeParse(values);
+  if (!parsed.success || (id && !docId.safeParse(id).success)) return invalid;
+  return attempt(async () => {
+    const ref = id ? db.collection("faqs").doc(id) : db.collection("faqs").doc();
+    const data = { ...parsed.data, updated_at: new Date().toISOString() };
+    await (id ? ref.update(data) : ref.set(data));
+    await orders.audit(db, user.id, "faqs.save", "faqs", ref.id);
+    return "Saved.";
+  });
+}
+
+export async function removeFaq(id: string) {
+  const { db, user } = await staff("support.manage", "/admin/faqs");
+  const ref = db.collection("faqs").doc(docId.parse(id));
+  await ref.delete();
+  await orders.audit(db, user.id, "faqs.delete", "faqs", ref.id);
+  fresh();
 }
 
 export async function saveContact(values: unknown): Promise<Result> {

@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { INFO_PAGES } from "@/features/content/pages";
+import { HelpPanel, PageHero, RelatedPages, Route, Tags } from "@/components/storefront/info";
+import { INFO_PAGES, UPDATED } from "@/features/content/pages";
 import { getContact, getFulfilment } from "@/features/catalogue/queries";
 import { cedis } from "@/lib/format";
 
 const find = (slug: string) => (Object.hasOwn(INFO_PAGES, slug) ? INFO_PAGES[slug] : undefined);
 
 export async function generateMetadata({ params }: PageProps<"/info/[slug]">): Promise<Metadata> {
-  return { title: find((await params).slug)?.title ?? "Page not found" };
+  const page = find((await params).slug);
+  return { title: page?.title ?? "Page not found", description: page?.intro };
 }
 
 async function Fulfilment() {
@@ -18,14 +20,23 @@ async function Fulfilment() {
       {zones.length > 0 && (
         <section className="mt-8">
           <h2 className="text-lg font-bold">Delivery areas</h2>
-          <ul className="mt-3 divide-y rounded-card border bg-surface">
-            {zones.map((z) => (
-              <li key={z.id} className="flex justify-between gap-4 p-4 text-sm">
-                <span><strong>{z.name}</strong>, {z.region}{z.estimated_period && <span className="block text-muted-foreground">{z.estimated_period}</span>}</span>
-                <span className="shrink-0 font-semibold">{z.fee_minor === null ? "Fee arranged with you" : cedis(z.fee_minor)}</span>
-              </li>
-            ))}
-          </ul>
+          <p className="mt-1 text-sm text-muted-foreground">Choose your region to see the areas in it.</p>
+          {[...new Set(zones.map((z) => z.region))].map((region) => {
+            const areas = zones.filter((z) => z.region === region);
+            return (
+              <details key={region} className="mt-2 rounded-control border bg-surface">
+                <summary className="cursor-pointer p-4 font-semibold">{region} <span className="font-normal text-muted-foreground">({areas.length} {areas.length === 1 ? "area" : "areas"})</span></summary>
+                <ul className="divide-y border-t">
+                  {areas.map((z) => (
+                    <li key={z.id} className="flex justify-between gap-4 p-4 text-sm">
+                      <span><strong>{z.name}</strong>{z.estimated_period && <span className="block text-muted-foreground">{z.estimated_period}</span>}</span>
+                      <span className="shrink-0 font-semibold">{z.fee_minor === null ? "Fee arranged with you" : cedis(z.fee_minor)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            );
+          })}
         </section>
       )}
       <section className="mt-8">
@@ -52,16 +63,38 @@ export default async function Info({ params }: PageProps<"/info/[slug]">) {
   const page = find(slug);
   if (!page) notFound();
   return (
-    <article className="mx-auto max-w-2xl px-4 pt-8">
-      <h1 className="text-3xl font-bold text-heading">{page.title}</h1>
-      {page.pending && <p className="mt-4 rounded-control bg-muted p-3 text-sm">This policy is not final. It is waiting for the business to approve it.</p>}
-      {page.sections.map((s) => (
-        <section key={s.heading} className="mt-6">
-          <h2 className="text-lg font-bold">{s.heading}</h2>
-          <p className="mt-2 text-muted-foreground">{s.body}</p>
-        </section>
-      ))}
+    <article className="mx-auto max-w-5xl px-4 pt-4">
+      <PageHero label={page.label} title={page.title} intro={page.intro} note={`Last updated ${UPDATED}`} />
+      {page.facts && <Tags facts={page.facts} />}
+      {page.steps && <Route title={page.stepsTitle!} steps={page.steps} />}
+      <div className="mt-12 lg:grid lg:grid-cols-[14rem_1fr] lg:gap-12">
+        <nav aria-label="On this page" className="mb-8 lg:mb-0">
+          <div className="rounded-card border bg-surface p-4 lg:sticky lg:top-24">
+            <h2 className="text-sm font-bold text-muted-foreground">On this page</h2>
+            <ol className="mt-2 text-sm">
+              {page.sections.map((s, i) => <li key={s.heading}><a href={`#part-${i + 1}`} className="block py-1.5 underline-offset-4 hover:underline">{s.heading}</a></li>)}
+            </ol>
+          </div>
+        </nav>
+        <div className="max-w-2xl">
+          {page.sections.map((s, i) => (
+            <section key={s.heading} id={`part-${i + 1}`} className="scroll-mt-24 border-t py-6 first:border-t-0 first:pt-0">
+              <h2 className="flex items-baseline gap-3 text-xl font-bold text-heading">
+                <span aria-hidden className="rounded-full bg-lime px-2.5 text-sm text-forest">{i + 1}</span>{s.heading}
+              </h2>
+              {s.body?.map((text) => <p key={text} className="mt-3 leading-relaxed text-foreground/85">{text}</p>)}
+              {s.list && (
+                <ul className="mt-3 space-y-2">
+                  {s.list.map((item) => <li key={item} className="flex gap-3 leading-relaxed text-foreground/85"><span aria-hidden className="mt-2.5 size-2 shrink-0 rounded-full bg-tangerine" />{item}</li>)}
+                </ul>
+              )}
+            </section>
+          ))}
+        </div>
+      </div>
       {slug === "delivery" && <Fulfilment />}
+      <HelpPanel />
+      <RelatedPages slugs={page.related} />
     </article>
   );
 }

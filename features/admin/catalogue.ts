@@ -189,3 +189,14 @@ export async function deleteBanner(db: Firestore, actorId: string, id: string) {
   const used = new Set(all.filter((b) => b.id !== id).flatMap((b) => [b.desktop_public_id, b.mobile_public_id]));
   return [...new Set([banner.desktop_public_id, banner.mobile_public_id])].filter((p) => p && !used.has(p));
 }
+
+/** Shows or hides many delivery areas or pickup points together. */
+export async function showPlaces(db: Firestore, collection: "delivery_zones" | "pickup_locations", ids: string[], shown: boolean) {
+  const updated_at = new Date().toISOString();
+  // Firestore takes at most 500 writes in one batch.
+  for (let from = 0; from < ids.length; from += 500) {
+    const batch = db.batch();
+    for (const id of ids.slice(from, from + 500)) batch.update(db.collection(collection).doc(id), { is_active: shown, updated_at });
+    await batch.commit();
+  }
+}

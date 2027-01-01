@@ -28,17 +28,20 @@ Section numbers refer to `SPEC.md`.
   - [ ] Support inbox and FAQ management (§17) come with Phase 8
 - [ ] Phase 7: users, role changes, suspension, audit log screens (§18, §19)
 - [ ] Phase 8: FAQ support, live chat, WhatsApp (§16)
+  - [x] FAQ editor in the staff area; delivery and pickup questions saved as hidden drafts
+  - [ ] Live chat
 - [ ] Phase 9: motion, accessibility, responsiveness, performance, SEO (§4, §24)
 - [ ] Phase 10: testing, security review, documentation, deployment (§27, §28)
 - [x] Information pages (§20)
-  - [ ] Blocked: returns, privacy, terms and cancellation wording needs approval
+  - [x] Returns, pre-order, privacy and terms pages written from the owner's policy document; FAQs published
+  - [ ] Waiting on the owner: registration number, business address, emails, support hours
 
 ## Business configuration needed before launch
 - [ ] Official email (`info.buyyst.com` is not an address)
-- [ ] Pickup addresses and opening hours
-- [ ] Delivery fees and periods
-- [ ] Return, refund and pre-order cancellation rules
-- [ ] Privacy policy and terms
+- [ ] Pickup addresses and opening hours (19 offices loaded, hidden until confirmed with each one)
+- [ ] Delivery fees and periods (223 areas loaded, hidden; periods proposed, no fees)
+- [x] Return, refund and pre-order cancellation rules
+- [ ] Privacy policy and terms (published from the owner's document; record retention period and legal review outstanding)
 - [ ] Firebase, Paystack, Cloudinary, Vercel accounts
 
 ## Staff area changes asked for on 2027-01-01

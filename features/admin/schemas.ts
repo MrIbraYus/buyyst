@@ -28,6 +28,12 @@ export const zoneSchema = z.object({
   is_active: z.boolean(),
 });
 
+export const faqSchema = z.object({
+  topic: text("topic", 60), question: text("question"), answer: text("answer", 2000),
+  position: z.string().trim().regex(/^\d{1,3}$/, "Enter a number from 0 to 999").transform(Number),
+  is_published: z.boolean(),
+});
+
 export const contactSchema = z.object({
   phone, whatsapp: phone,
   email: z.union([z.literal(""), z.email("Enter a valid email address")]),

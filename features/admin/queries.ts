@@ -2,7 +2,7 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { outstandingPreorders } from "@/features/orders/service";
 import { rows } from "@/lib/db";
-import type { Banner, Category, Order, Product, Variant } from "@/lib/types";
+import type { Banner, Category, Order, Product, Variant, Zone } from "@/lib/types";
 
 // A single shop's records are read whole and filtered here, which also gives free-text search.
 // When orders run into the many thousands, this is the place to move to indexed queries and counters.
@@ -47,6 +47,14 @@ export function filterProducts(products: Product[], params: Params) {
       && (!stock || (stock === "out" ? productStock(p) === "out" : productStock(p) === "low"))
       && (!q || p.name.toLowerCase().includes(q) || p.product_variants.some((v) => v.sku.toLowerCase().includes(q))))
     .sort((a, b) => (sort === "name" ? a.name.localeCompare(b.name) : sort === "price" ? a.price_minor - b.price_minor : b.created_at.localeCompare(a.created_at)));
+}
+
+/** Delivery areas matching the settings search, in region order. */
+export function filterZones<T extends Zone>(zones: T[], params: Params) {
+  const q = one(params, "q").toLowerCase(), region = one(params, "region"), shown = one(params, "shown");
+  return zones
+    .filter((z) => (!region || z.region === region) && (!shown || z.is_active === (shown === "yes")) && (!q || z.name.toLowerCase().includes(q)))
+    .sort((a, b) => a.region.localeCompare(b.region) || a.name.localeCompare(b.name));
 }
 
 export function filterOrders(orders: Order[], params: Params) {
