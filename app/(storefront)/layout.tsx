@@ -1,3 +1,4 @@
+import { ScrollState } from "@/components/motion/scroll-state";
 import { BottomNav } from "@/components/storefront/bottom-nav";
 import { Footer } from "@/components/storefront/footer";
 import { FooterGate } from "@/components/storefront/footer-gate";
@@ -20,6 +21,7 @@ export default async function StorefrontLayout({ children }: { children: React.R
       <main id="content" className="min-h-[70dvh]">{children}</main>
       <FooterGate><Footer /></FooterGate>
       <BottomNav />
+      <ScrollState />
       {session && <NotificationAlerts userId={session.user.id} />}
     </>
   );

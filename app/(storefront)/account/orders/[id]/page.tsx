@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { ItemPicture } from "@/features/orders/item-picture";
 import { customerOrder } from "@/features/orders/queries";
 import { paymentLabel } from "@/features/orders/status";
 import { Destination, ItemStatus, StatusBadge, Timeline } from "@/features/orders/view";
@@ -26,8 +27,9 @@ export default async function Order({ params }: PageProps<"/account/orders/[id]"
       </div>
       <ul className={`${card} space-y-4`}>
         {order.order_items.map((i) => (
-          <li key={i.id} className="flex justify-between gap-3">
-            <span>{i.quantity} × {i.product_name}<span className="block text-sm text-muted-foreground">{Object.values(i.variant_options).join(" · ")}</span><ItemStatus item={i} /></span>
+          <li key={i.id} className="flex gap-3">
+            <ItemPicture url={i.image_url} size="lg" />
+            <span className="min-w-0 flex-1">{i.quantity} × {i.product_name}<span className="block text-sm text-muted-foreground">{Object.values(i.variant_options).join(" · ")}</span><ItemStatus item={i} /></span>
             <span className="shrink-0">{cedis(i.unit_price_minor * i.quantity)}</span>
           </li>
         ))}

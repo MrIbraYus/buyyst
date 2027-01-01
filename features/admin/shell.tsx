@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { Boxes, CircleHelp, Clock, ExternalLink, FolderTree, Images, LayoutDashboard, LogOut, Menu, Package, Receipt, Settings, ShoppingCart, X } from "lucide-react";
+import { Boxes, Building2, CircleHelp, Clock, ExternalLink, FolderTree, Images, LayoutDashboard, LogOut, Menu, Package, Receipt, ShoppingCart, Truck, X } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { Logo, ThemeToggle } from "@/components/theme";
 import { Button } from "@/components/ui/button";
@@ -25,7 +25,8 @@ const GROUPS = [
   { title: "Shop", links: [
     { href: "/admin/banners", label: "Banners", icon: Images, need: "banners.manage" },
     { href: "/admin/faqs", label: "FAQs", icon: CircleHelp, need: "support.manage" },
-    { href: "/admin/delivery", label: "Settings", icon: Settings, need: "settings.manage" },
+    { href: "/admin/delivery", label: "Delivery and pickup", icon: Truck, need: "settings.manage" },
+    { href: "/admin/business", label: "Business settings", icon: Building2, need: "business.manage" },
   ] },
 ] as const;
 

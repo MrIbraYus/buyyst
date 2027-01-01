@@ -13,11 +13,11 @@ import type { Permission } from "@/lib/roles";
 import { ENUMS, type Pickup, type Zone } from "@/lib/types";
 import * as catalogue from "./catalogue";
 import { filterZones } from "./queries";
-import { bannerSchema, categorySchema, contactSchema, faqSchema, newProductSchema, pickupSchema, productSchema, variantSchema, zoneSchema } from "./schemas";
+import { bannerSchema, categorySchema, faqSchema, newProductSchema, pickupSchema, productSchema, variantSchema, zoneSchema } from "./schemas";
 
 /** Shows a staff change straight away. */
-function fresh() {
-  forgetCatalogue();
+async function fresh() {
+  await forgetCatalogue();
   revalidatePath("/", "layout");
 }
 
@@ -28,7 +28,7 @@ const sentence = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(
 async function attempt(work: () => Promise<string>): Promise<Result> {
   try {
     const message = await work();
-    fresh();
+    await fresh();
     return { ok: true, message };
   } catch (error) {
     if (error instanceof orders.Refusal) return { ok: false, message: sentence(error.message) };
@@ -111,7 +111,7 @@ async function savePlace(collection: "pickup_locations" | "delivery_zones", sche
   const ref = id ? db.collection(collection).doc(id) : db.collection(collection).doc();
   await (id ? ref.update(data) : ref.set(data));
   await orders.audit(db, user.id, `${collection}.save`, collection, ref.id, { name: data.name });
-  fresh();
+  await fresh();
   redirect("/admin/delivery");
 }
 
@@ -131,7 +131,7 @@ export async function showPlaces(kind: "areas" | "points", filters: Record<strin
   const found = kind === "areas" ? filterZones(await rows<Zone>(db.collection(collection)), filters) : await rows<Pickup>(db.collection(collection));
   await catalogue.showPlaces(db, collection, found.map((p) => p.id), shown);
   await orders.audit(db, user.id, `${collection}.${shown ? "show" : "hide"}`, collection, "many", { count: found.length });
-  fresh();
+  await fresh();
 }
 
 export async function saveFaq(id: string | null, values: unknown): Promise<Result> {
@@ -152,18 +152,7 @@ export async function removeFaq(id: string) {
   const ref = db.collection("faqs").doc(docId.parse(id));
   await ref.delete();
   await orders.audit(db, user.id, "faqs.delete", "faqs", ref.id);
-  fresh();
-}
-
-export async function saveContact(values: unknown): Promise<Result> {
-  const { db, user } = await staff("settings.manage", "/admin/delivery");
-  const parsed = contactSchema.safeParse(values);
-  if (!parsed.success) return invalid;
-  return attempt(async () => {
-    await db.collection("settings").doc("contact").set(parsed.data);
-    await orders.audit(db, user.id, "settings.contact", "settings", "contact");
-    return "Saved.";
-  });
+  await fresh();
 }
 
 // ------------------------------------------------------------- catalogue
@@ -209,7 +198,7 @@ export async function addImage(productId: string, url: string, publicId: string)
 export async function editImage(productId: string, form: FormData) {
   const { db } = await staff("catalogue.manage", "/admin/products");
   await catalogue.editImage(db, docId.parse(productId), docId.parse(form.get("image")), z.enum(["up", "down", "remove"]).parse(form.get("edit")));
-  fresh();
+  await fresh();
 }
 
 export async function bulkProducts(_: Result | undefined, form: FormData): Promise<Result> {
@@ -246,7 +235,7 @@ export async function changeCategory(form: FormData) {
   const edit = z.enum(["up", "down", "archive", "restore"]).parse(form.get("edit"));
   if (edit === "up" || edit === "down") await catalogue.move(db, "categories", id, edit);
   else await catalogue.archiveCategory(db, user.id, id, edit === "archive");
-  fresh();
+  await fresh();
 }
 
 export async function saveBanner(id: string | null, _: Result | undefined, form: FormData): Promise<Result> {
@@ -263,7 +252,7 @@ export async function changeBanner(form: FormData) {
   const edit = z.enum(["up", "down", "delete"]).parse(form.get("edit"));
   if (edit === "delete") for (const file of await catalogue.deleteBanner(db, user.id, id)) await destroyImage(file);
   else await catalogue.move(db, "banners", id, edit);
-  fresh();
+  await fresh();
 }
 
 const UPLOADS = { products: "catalogue.manage", categories: "catalogue.manage", banners: "banners.manage" } as const;

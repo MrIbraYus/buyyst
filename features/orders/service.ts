@@ -4,6 +4,8 @@ import type { DocumentReference, Firestore, Transaction } from "firebase-admin/f
 import { priceOf } from "@/features/catalogue/product";
 import { productIdOf } from "@/lib/ids";
 import { ENUMS, type Address, type FulfilmentStatus, type Notification, type Order, type OrderItem, type Pickup, type Product, type Profile, type Zone } from "@/lib/types";
+import { canMove } from "./status";
+import { catalogueMark, newMark } from "@/lib/catalogue-cache";
 
 /** A message meant to be shown to the person. */
 export class Refusal extends Error {}
@@ -51,7 +53,9 @@ async function stockBook(db: Firestore, tx: Transaction, variantIds: string[]) {
       entry.changed = true;
     },
     save() {
-      for (const { ref, product, changed } of found.values()) if (changed) tx.update(ref, { product_variants: product.product_variants, updated_at: now() });
+      const moved = [...found.values()].filter((entry) => entry.changed);
+      for (const { ref, product } of moved) tx.update(ref, { product_variants: product.product_variants, updated_at: now() });
+      if (moved.length) tx.set(catalogueMark(db), newMark()); // shoppers see the new stock
     },
   };
 }
@@ -337,15 +341,6 @@ const TITLES: Partial<Record<FulfilmentStatus, string>> = {
   ready_for_pickup: "Ready for pickup", ready_for_delivery: "Ready for delivery", out_for_delivery: "Out for delivery", completed: "Order completed", cancelled: "Order cancelled",
 };
 
-function allowed(order: Order, item: OrderItem, to: FulfilmentStatus) {
-  const from = item.fulfilment_status;
-  if (to === "ready_for_pickup") return order.method === "pickup" && (from === "processing" || from === "product_available");
-  if (to === "ready_for_delivery") return order.method === "delivery" && (from === "processing" || from === "product_available");
-  if (to === "out_for_delivery") return from === "ready_for_delivery";
-  if (to === "completed") return from === "ready_for_pickup" || from === "out_for_delivery";
-  return to === "cancelled" && from !== "completed" && from !== "cancelled";
-}
-
 export async function setItemStatus(db: Firestore, actorId: string, orderId: string, itemIds: string[], to: FulfilmentStatus, message: string) {
   const text = message.trim() || null;
   const done = await db.runTransaction(async (tx) => {
@@ -354,7 +349,7 @@ export async function setItemStatus(db: Firestore, actorId: string, orderId: str
     if (!chosen.length) refuse("choose at least one item");
     const stock = await stockBook(db, tx, [...chosen.map((i) => i.variant_id), ...order.holds.map((h) => h.variant_id)]);
     for (const item of chosen) {
-      if (!allowed(order, item, to)) refuse(`${item.product_name} cannot be marked ${to.replace(/_/g, " ")} from here`);
+      if (!canMove(order.method, item.fulfilment_status, to)) refuse(`${item.product_name} cannot be marked ${to.replace(/_/g, " ")} from here`);
       if (to !== "cancelled" && order.payment_status === "pending") refuse("this order has not been paid");
       if (to === "cancelled" && item.allocated_quantity > 0) {
         const product = stock.product(item.variant_id);

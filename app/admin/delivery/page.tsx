@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
-import { MapPin, Phone, Truck } from "lucide-react";
-import { ContactForm, PickupForm, ZoneForm } from "@/features/admin/forms";
+import { MapPin, Truck } from "lucide-react";
+import { PickupForm, ZoneForm } from "@/features/admin/forms";
 import { showPlaces } from "@/features/admin/actions";
 import { Filters, PageHeader, Pager } from "@/features/admin/list";
 import { filterZones, paginate } from "@/features/admin/queries";
-import { getContact } from "@/features/catalogue/queries";
 import { requirePermission } from "@/lib/auth";
 import { cedis, phoneLabel } from "@/lib/format";
 
@@ -12,7 +11,7 @@ import { rows } from "@/lib/db";
 import { ENUMS, type Pickup, type Zone } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 
-export const metadata: Metadata = { title: "Settings" };
+export const metadata: Metadata = { title: "Delivery and pickup" };
 
 /** One form with a button each way, so a long list need not be opened row by row. */
 function ShowHide({ kind, filters, count, shown, noun }: { kind: "areas" | "points"; filters: Record<string, string>; count: number; shown: number; noun: string }) {
@@ -28,24 +27,19 @@ function ShowHide({ kind, filters, count, shown, noun }: { kind: "areas" | "poin
 export default async function Delivery({ searchParams }: PageProps<"/admin/delivery">) {
   const params = await searchParams;
   const { db } = await requirePermission("settings.manage", "/admin/delivery");
-  const [pickupRows, zoneRows, contact] = await Promise.all([
-    rows<Pickup & { updated_at: string }>(db.collection("pickup_locations")), rows<Zone & { updated_at: string }>(db.collection("delivery_zones")), getContact(),
+  const [pickupRows, zoneRows] = await Promise.all([
+    rows<Pickup & { updated_at: string }>(db.collection("pickup_locations")), rows<Zone & { updated_at: string }>(db.collection("delivery_zones")),
   ]);
   const pickups = pickupRows.sort((a, b) => a.name.localeCompare(b.name));
   const filters = Object.fromEntries((["q", "region", "shown"] as const).flatMap((k) => (typeof params[k] === "string" ? [[k, params[k] as string]] : [])));
   const zones = filterZones(zoneRows, filters);
-  const coverage = (contact as { coverage?: string }).coverage ?? "";
   const card = "rounded-card border bg-surface";
   const points = paginate(pickups, params.points), areas = paginate(zones, params.page);
   const heading = "flex items-center gap-2 text-lg font-bold text-heading";
   // The key resets a form after it saves.
   return (
     <div className="space-y-8">
-      <PageHeader title="Settings" description="Contact details, pickup points and delivery fees." />
-      <section className="space-y-3">
-        <h2 className={heading}><Phone aria-hidden className="size-5" />Contact details</h2>
-        <div className={`${card} p-4`}><ContactForm values={{ phone: contact.phone, whatsapp: contact.whatsapp, email: contact.email ?? "", coverage }} /></div>
-      </section>
+      <PageHeader title="Delivery and pickup" description="Pickup points and delivery areas and fees." />
       <section className="space-y-3">
         <h2 className={heading}><MapPin aria-hidden className="size-5" />Pickup points</h2>
         {pickups.length > 0 && <ShowHide kind="points" filters={{}} count={pickups.length} shown={pickups.filter((p) => p.is_active).length} noun="pickup points" />}

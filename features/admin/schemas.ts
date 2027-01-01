@@ -34,12 +34,6 @@ export const faqSchema = z.object({
   is_published: z.boolean(),
 });
 
-export const contactSchema = z.object({
-  phone, whatsapp: phone,
-  email: z.union([z.literal(""), z.email("Enter a valid email address")]),
-  coverage: optional(500),
-});
-
 export const productSchema = z.object({
   name: text("product name", 160),
   slug,

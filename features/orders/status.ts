@@ -15,3 +15,12 @@ export const paymentLabel = (order: { payment_status: PaymentStatus; refunded_mi
 
 export const statusTone = (status: FulfilmentStatus) =>
   status === "cancelled" ? "neutral" : status === "awaiting_availability" ? "preorder" : status === "order_received" || status === "processing" ? "info" : "available";
+
+/** The one rule for which step may follow which. The staff screen offers only these, and the server enforces them. */
+export function canMove(method: "delivery" | "pickup", from: FulfilmentStatus, to: FulfilmentStatus) {
+  if (to === "ready_for_pickup") return method === "pickup" && (from === "processing" || from === "product_available");
+  if (to === "ready_for_delivery") return method === "delivery" && (from === "processing" || from === "product_available");
+  if (to === "out_for_delivery") return from === "ready_for_delivery";
+  if (to === "completed") return from === "ready_for_pickup" || from === "out_for_delivery";
+  return to === "cancelled" && from !== "completed" && from !== "cancelled";
+}

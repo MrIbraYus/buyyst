@@ -9,7 +9,7 @@ import { SearchBox } from "./search-box";
 export async function Header() {
   const categories = await listCategories();
   return (
-    <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
+    <header className="site-header sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3">
         <Link href="/" className="shrink-0">
           <Logo width={118} priority />
@@ -23,7 +23,7 @@ export async function Header() {
           <ThemeToggle />
           <Button asChild variant="ghost" size="icon"><Link href="/wishlist" aria-label="Wishlist"><Heart /></Link></Button>
           <Button asChild variant="ghost" size="icon" className="hidden md:inline-flex"><Link href="/account" aria-label="Account"><UserRound /></Link></Button>
-          <Button asChild variant="ghost" size="icon" className="relative hidden md:inline-flex"><Link href="/cart" aria-label="Cart"><ShoppingBag /><CartCount /></Link></Button>
+          <Button asChild variant="ghost" size="icon" className="relative hidden md:inline-flex"><Link href="/cart" aria-label="Cart" data-cart><ShoppingBag /><CartCount /></Link></Button>
         </div>
       </div>
       {categories.length > 0 && (

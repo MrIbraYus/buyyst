@@ -7,7 +7,7 @@ import { EmptyState } from "@/components/storefront/empty-state";
 import { ProductCard, ProductGrid } from "@/components/storefront/product-card";
 import { Section } from "@/components/storefront/section";
 import { Button } from "@/components/ui/button";
-import { getContact, listBanners, listCategories, listProducts, type ProductCardData } from "@/features/catalogue/queries";
+import { getBusiness, listBanners, listCategories, listProducts, type ProductCardData } from "@/features/catalogue/queries";
 import { whatsappLink } from "@/lib/format";
 
 /** A swipeable row, used where a grid would repeat the section above. */
@@ -29,7 +29,7 @@ export default async function Home() {
   const [banners, categories, available, preorders, featured, latest, offers, contact] = await Promise.all([
     listBanners(), listCategories(),
     listProducts({ availability: "available" }, 8), listProducts({ availability: "preorder" }, 8),
-    listProducts({ featured: "1" }, 3), listProducts({}, 10), listProducts({ offers: "1" }, 8), getContact(),
+    listProducts({ featured: "1" }, 3), listProducts({}, 10), listProducts({ offers: "1" }, 8), getBusiness(),
   ]);
 
   return (

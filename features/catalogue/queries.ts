@@ -1,8 +1,12 @@
 import "server-only";
 import { cache } from "react";
-import { BUSINESS } from "@/lib/business";
+import { INFO_PAGES, UPDATED } from "@/features/content/pages";
+import { applyText, type PolicyText } from "@/features/content/text";
+import { publicBusiness, type BusinessSettings } from "@/lib/business";
+import { cacheByMark, catalogueMark, newMark } from "@/lib/catalogue-cache";
 import { rows } from "@/lib/db";
 import { firebase } from "@/lib/firebase";
+import { day } from "@/lib/format";
 import type { Banner, Category, Faq, Pickup, Product, Zone } from "@/lib/types";
 import type { ShopParams } from "./params";
 import { priceOf } from "./product";
@@ -18,22 +22,24 @@ const forShop = (p: Product) => ({
 });
 export type ProductCardData = ReturnType<typeof forShop>;
 
-const HOLD = process.env.NODE_ENV === "test" ? 0 : 30_000;
-const held = globalThis as unknown as { catalogue?: Map<string, { at: number; value: Promise<unknown> }> };
+const CHECK = process.env.NODE_ENV === "test" ? 0 : 30_000;
+const KEEP = process.env.NODE_ENV === "test" ? 0 : 60 * 60_000;
+const held = globalThis as unknown as { shopCache?: ReturnType<typeof cacheByMark> };
+const cached = () => (held.shopCache ??= cacheByMark(async () => {
+  const fb = firebase();
+  return fb ? String((await catalogueMark(fb.db).get()).data()?.version ?? "") : "";
+}, CHECK, KEEP));
 
-/** Keeps a read for a short while, so that moving between pages does not fetch the whole catalogue again. */
-function remember<T>(key: string, read: () => Promise<T>): Promise<T> {
-  const store = (held.catalogue ??= new Map());
-  const found = store.get(key);
-  if (found && Date.now() - found.at < HOLD) return found.value as Promise<T>;
-  const value = read();
-  store.set(key, { at: Date.now(), value });
-  value.catch(() => store.delete(key));
-  return value;
+/** Keeps a read until something changes, so that moving between pages does not fetch the whole catalogue again. */
+const remember = <T>(key: string, read: () => Promise<T>) => cached().read(key, read);
+
+/** Called after anything staff change that shoppers see. */
+export async function forgetCatalogue() {
+  held.shopCache?.clear();
+  const fb = firebase();
+  // Tells other running copies of the shop. If it cannot be written, they still catch up within the hour.
+  if (fb) await catalogueMark(fb.db).set(newMark()).catch((error) => console.error("Catalogue mark not saved", error));
 }
-
-/** Called after anything that changes what shoppers see. */
-export const forgetCatalogue = () => held.catalogue?.clear();
 
 /** Right for a single shop's catalogue; a very large one would need a search service. */
 const published = cache(async () => {
@@ -89,13 +95,18 @@ export const getProduct = cache(async (slug: string) => {
   return { ...product, category: category ? { name: category.name, slug: category.slug } : null };
 });
 
-type Contact = { phone: string; whatsapp: string; email?: string; coverage?: string };
-
-export const getContact = cache(async (): Promise<Contact> => {
-  const fallback: Contact = { phone: BUSINESS.phone, whatsapp: BUSINESS.whatsapp };
+export const getBusiness = cache(async () => {
   const fb = firebase();
-  if (!fb) return fallback;
-  return { ...fallback, ...(await remember("contact", async () => (await fb.db.collection("settings").doc("contact").get()).data() as Partial<Contact> | undefined)) };
+  if (!fb) return publicBusiness();
+  return publicBusiness(await remember("business", async () => (await fb.db.collection("settings").doc("business").get()).data() as Partial<BusinessSettings> | undefined));
+});
+
+/** An information page, with any wording staff have saved laid over the built-in one. */
+export const getInfoPage = cache(async (slug: string) => {
+  if (!Object.hasOwn(INFO_PAGES, slug)) return undefined;
+  const fb = firebase();
+  const saved = fb && await remember(`policy:${slug}`, async () => (await fb.db.collection("policies").doc(slug).get()).data() as (PolicyText & { updated_at: string }) | undefined);
+  return saved ? { ...applyText(INFO_PAGES[slug], saved), updated: day(saved.updated_at) } : { ...INFO_PAGES[slug], updated: UPDATED };
 });
 
 export async function getFulfilment() {

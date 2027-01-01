@@ -10,7 +10,7 @@ import type { Profile } from "@/lib/types";
 import type { Result } from "./result";
 import { emailSchema, loginSchema, registerSchema } from "./schemas";
 
-const UNAVAILABLE: Result = { ok: false, message: "Accounts are not available yet." };
+const UNAVAILABLE: Result = { ok: false, message: "Accounts are unavailable right now." };
 const INVALID: Result = { ok: false, message: "Check the details and try again." };
 const RETRY: Result = { ok: false, message: "Something went wrong. Please try again in a moment." };
 const TOO_MANY: Result = { ok: false, message: "Too many attempts. Wait a few minutes and try again." };

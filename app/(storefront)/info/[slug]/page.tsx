@@ -1,19 +1,16 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { HelpPanel, PageHero, RelatedPages, Route, Tags } from "@/components/storefront/info";
-import { INFO_PAGES, UPDATED } from "@/features/content/pages";
-import { getContact, getFulfilment } from "@/features/catalogue/queries";
+import { HelpPanel, PageHero, RelatedPages, Route, SellerDetails, Tags } from "@/components/storefront/info";
+import { getBusiness, getFulfilment, getInfoPage } from "@/features/catalogue/queries";
 import { cedis } from "@/lib/format";
 
-const find = (slug: string) => (Object.hasOwn(INFO_PAGES, slug) ? INFO_PAGES[slug] : undefined);
-
 export async function generateMetadata({ params }: PageProps<"/info/[slug]">): Promise<Metadata> {
-  const page = find((await params).slug);
+  const page = await getInfoPage((await params).slug);
   return { title: page?.title ?? "Page not found", description: page?.intro };
 }
 
 async function Fulfilment() {
-  const [{ zones, pickups }, { coverage }] = await Promise.all([getFulfilment(), getContact()]);
+  const [{ zones, pickups }, { coverage }] = await Promise.all([getFulfilment(), getBusiness()]);
   return (
     <>
       {coverage && <p className="mt-6 whitespace-pre-line text-muted-foreground">{coverage}</p>}
@@ -39,34 +36,37 @@ async function Fulfilment() {
           })}
         </section>
       )}
-      <section className="mt-8">
-        <h2 className="text-lg font-bold">Pickup points</h2>
-        {pickups.length === 0 && <p className="mt-2 text-muted-foreground">No pickup points are listed yet.</p>}
-        <ul className="mt-3 space-y-3">
-          {pickups.map((p) => (
-            <li key={p.id} className="rounded-card border bg-surface p-4 text-sm">
-              <h3 className="font-bold">{p.name}</h3>
-              <p>{p.address}</p>
-              <p className="text-muted-foreground">{p.opening_hours}</p>
-              <p><a href={`tel:${p.contact_phone}`} className="underline">{p.contact_phone}</a></p>
-              {p.instructions && <p className="mt-2 text-muted-foreground">{p.instructions}</p>}
-            </li>
-          ))}
-        </ul>
-      </section>
+      {pickups.length > 0 && (
+        <section className="mt-8">
+          <h2 className="text-lg font-bold">Pickup points</h2>
+          <ul className="mt-3 space-y-3">
+            {pickups.map((p) => (
+              <li key={p.id} className="rounded-card border bg-surface p-4 text-sm">
+                <h3 className="font-bold">{p.name}</h3>
+                <p>{p.address}</p>
+                <p className="text-muted-foreground">{p.opening_hours}</p>
+                <p><a href={`tel:${p.contact_phone}`} className="underline">{p.contact_phone}</a></p>
+                {p.instructions && <p className="mt-2 text-muted-foreground">{p.instructions}</p>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </>
   );
 }
 
 export default async function Info({ params }: PageProps<"/info/[slug]">) {
   const { slug } = await params;
-  const page = find(slug);
+  const page = await getInfoPage(slug);
+  // Pickup steps are shown only while there is somewhere to collect from.
   if (!page) notFound();
+  const steps = slug === "delivery" && !(await getFulfilment()).pickups.length ? undefined : page.steps;
   return (
     <article className="mx-auto max-w-5xl px-4 pt-4">
-      <PageHero label={page.label} title={page.title} intro={page.intro} note={`Last updated ${UPDATED}`} />
+      <PageHero label={page.label} title={page.title} intro={page.intro} note={`Last updated ${page.updated}`} />
       {page.facts && <Tags facts={page.facts} />}
-      {page.steps && <Route title={page.stepsTitle!} steps={page.steps} />}
+      {steps && <Route title={page.stepsTitle!} steps={steps} />}
       <div className="mt-12 lg:grid lg:grid-cols-[14rem_1fr] lg:gap-12">
         <nav aria-label="On this page" className="mb-8 lg:mb-0">
           <div className="rounded-card border bg-surface p-4 lg:sticky lg:top-24">
@@ -93,6 +93,7 @@ export default async function Info({ params }: PageProps<"/info/[slug]">) {
         </div>
       </div>
       {slug === "delivery" && <Fulfilment />}
+      {["about", "terms", "privacy"].includes(slug) && <SellerDetails />}
       <HelpPanel />
       <RelatedPages slugs={page.related} />
     </article>

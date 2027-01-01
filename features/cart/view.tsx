@@ -7,9 +7,10 @@ import { EmptyState } from "@/components/storefront/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { MOTION } from "@/lib/motion";
 import { cedis, day } from "@/lib/format";
 import { quoteCart, type CartLine } from "./actions";
-import { removeFromCart, setQuantity, useCart } from "./store";
+import { addToCart, removeFromCart, setQuantity, useCart } from "./store";
 
 /**
  * The cart with live prices. `lines` is null only until there is something to show: while a change is being priced,
@@ -47,13 +48,26 @@ export function readyText([from, to]: CartLine["ready"]) {
 
 export function CartView() {
   const { items, lines, failed, retry } = useQuote();
+  const [removed, setRemoved] = useState<{ variantId: string; quantity: number; name: string }>();
+  useEffect(() => {
+    if (!removed) return;
+    const timer = setTimeout(() => setRemoved(undefined), MOTION.undo);
+    return () => clearTimeout(timer);
+  }, [removed]);
+  const undo = removed && (
+    <p role="status" className="mb-3 flex animate-rise items-center gap-3 rounded-card bg-forest py-1 pr-1 pl-4 text-sm text-lace">
+      <span className="min-w-0 flex-1 truncate">Removed {removed.name}</span>
+      <Button variant="accent" onClick={() => { addToCart(removed.variantId, removed.quantity); setRemoved(undefined); }}>Undo</Button>
+    </p>
+  );
   if (failed) return <EmptyState title="We could not load your cart"><Button onClick={retry} className="mt-3">Try again</Button></EmptyState>;
-  if (items && !items.length) return <EmptyState title="Your cart is empty"><Link href="/shop" className="font-semibold underline">Browse the shop</Link></EmptyState>;
+  if (items && !items.length) return <>{undo}<EmptyState title="Your cart is empty"><Link href="/shop" className="font-semibold underline">Browse the shop</Link></EmptyState></>;
   if (!lines) return <div role="status" className="space-y-3"><span className="sr-only">Loading your cart</span><Skeleton className="h-28" /><Skeleton className="h-28" /></div>;
 
   const blocked = lines.some((l) => l.problem);
   return (
     <>
+      {undo}
       <ul className="space-y-3">
         {lines.map((l) => (
           <li key={l.variantId} className="flex gap-3 rounded-card border bg-surface p-3">
@@ -68,9 +82,9 @@ export function CartView() {
               {l.problem && <p role="alert" className="mt-1 text-sm text-destructive">{l.problem}</p>}
               <div className="mt-2 flex items-center gap-2">
                 <Button variant="outline" size="icon" aria-label={`Fewer ${l.name}`} disabled={l.quantity <= 1} onClick={() => setQuantity(l.variantId, l.quantity - 1)}><Minus /></Button>
-                <span className="w-8 text-center font-bold">{l.quantity}</span>
+                <span key={l.quantity} className="w-8 animate-pop text-center font-bold">{l.quantity}</span>
                 <Button variant="outline" size="icon" aria-label={`More ${l.name}`} disabled={l.quantity >= 99 || !!l.problem} onClick={() => setQuantity(l.variantId, l.quantity + 1)}><Plus /></Button>
-                <Button variant="ghost" size="icon" aria-label={`Remove ${l.name}`} className="ml-auto" onClick={() => removeFromCart(l.variantId)}><Trash2 /></Button>
+                <Button variant="ghost" size="icon" aria-label={`Remove ${l.name}`} className="ml-auto" onClick={() => { setRemoved({ variantId: l.variantId, quantity: l.quantity, name: l.name }); removeFromCart(l.variantId); }}><Trash2 /></Button>
               </div>
             </div>
           </li>

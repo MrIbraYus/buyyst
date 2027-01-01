@@ -9,6 +9,20 @@
         "dev"
       ],
       "port": 3000
+    },
+    {
+      "name": "preview",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "start",
+        "--",
+        "-H",
+        "127.0.0.1",
+        "-p",
+        "3200"
+      ],
+      "port": 3200
     }
   ]
 }

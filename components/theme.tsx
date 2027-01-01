@@ -1,6 +1,7 @@
 "use client";
 import { Moon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { reducedMotion } from "@/lib/motion";
 
 
 /** Follows the device until the visitor chooses. */
@@ -8,8 +9,13 @@ export function ThemeToggle() {
   return (
     <Button type="button" variant="ghost" size="icon" aria-label="Switch between light and dark theme"
       onClick={() => {
-        const dark = document.documentElement.classList.toggle("dark");
-        try { localStorage.setItem("theme", dark ? "dark" : "light"); } catch { /* Private browsing: the choice lasts for this page. */ }
+        const flip = () => {
+          const dark = document.documentElement.classList.toggle("dark");
+          try { localStorage.setItem("theme", dark ? "dark" : "light"); } catch { /* Private browsing: the choice lasts for this page. */ }
+        };
+        // A cross-fade where the browser has one. Pictures are the same on both sides, so only the colours appear to move.
+        if (document.startViewTransition && !reducedMotion()) document.startViewTransition(flip);
+        else flip();
       }}>
       <Sun aria-hidden className="hidden dark:block" />
       <Moon aria-hidden className="dark:hidden" />

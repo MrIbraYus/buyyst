@@ -1,9 +1,11 @@
+import { Fragment } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, MessageCircle, Phone, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { getContact } from "@/features/catalogue/queries";
+import { getBusiness } from "@/features/catalogue/queries";
 import { INFO_PAGES } from "@/features/content/pages";
+import { BUSINESS } from "@/lib/business";
 import { phoneLabel, whatsappLink } from "@/lib/format";
 
 /* The shared look of the information pages: the bag mark, swing tags and a parcel route. */
@@ -60,8 +62,23 @@ export function Route({ title, steps }: { title: string; steps: { title: string;
   );
 }
 
+/** Who the customer is dealing with. Only what has been entered and published is listed. */
+export async function SellerDetails() {
+  const { address, map_url, digital_address, legal } = await getBusiness();
+  const rows: [string, string][] = [["Seller", BUSINESS.name], ...legal, ...([["Business address", address], ["GhanaPost GPS", digital_address]] as [string, string][]).filter(([, v]) => v)];
+  return (
+    <section className="mt-8 rounded-card border bg-surface p-5">
+      <h2 className="text-lg font-bold text-heading">Who you are dealing with</h2>
+      <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
+        {rows.map(([label, value]) => <Fragment key={label}><dt className="text-muted-foreground">{label}</dt><dd className="font-semibold">{value}</dd></Fragment>)}
+      </dl>
+      {map_url && <a href={map_url} target="_blank" rel="noreferrer" className="mt-3 inline-block py-2 text-sm font-semibold underline underline-offset-4">View on Google Maps</a>}
+    </section>
+  );
+}
+
 export async function HelpPanel() {
-  const contact = await getContact();
+  const contact = await getBusiness();
   return (
     <aside className="mt-14 rounded-card bg-muted p-6 md:flex md:items-center md:justify-between md:gap-8 md:p-8">
       <div>

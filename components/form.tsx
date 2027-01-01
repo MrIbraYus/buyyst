@@ -1,7 +1,7 @@
 "use client";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Eye, EyeOff } from "lucide-react";
-import { useId, useState, useTransition } from "react";
+import { Fragment, useId, useState, useTransition } from "react";
 import { useForm, useWatch, type Control, type DefaultValues, type FieldValues, type Path, type Resolver } from "react-hook-form";
 import type { z } from "zod";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,9 @@ export type Field<T> = {
   autoComplete?: string;
   hint?: string;
   optional?: boolean;
+  /** A heading printed above this field, to break up a long form. */
+  group?: string;
+  rows?: number;
   /** Shows how strong a new password is as it is typed. */
   strength?: boolean;
   options?: { value: string; label: string }[];
@@ -67,15 +70,22 @@ export function Form<T extends FieldValues>({ schema, fields, defaults, submit, 
         const error = errors[f.name]?.message as string | undefined;
         const common = { id: fieldId, "aria-invalid": !!error, "aria-describedby": error || f.hint ? `${fieldId}-help` : undefined, ...register(f.name) };
         if (f.type === "checkbox") {
-          return <Label key={f.name} className="flex min-h-11 items-center gap-3"><input type="checkbox" className="size-5 accent-primary" {...common} />{f.label}</Label>;
+          return (
+            <Fragment key={f.name}>
+              {f.group && <h2 className="mt-4 border-t pt-4 text-lg font-bold text-heading">{f.group}</h2>}
+              <Label className="flex min-h-11 items-center gap-3"><input type="checkbox" className="size-5 accent-primary" {...common} />{f.label}</Label>
+            </Fragment>
+          );
         }
         return (
-          <div key={f.name} className="grid gap-1.5">
+          <Fragment key={f.name}>
+          {f.group && <h2 className="mt-4 border-t pt-4 text-lg font-bold text-heading first:mt-0 first:border-t-0 first:pt-0">{f.group}</h2>}
+          <div className="grid gap-1.5">
             <Label htmlFor={fieldId}>{f.label}{f.optional && <span className="font-normal text-muted-foreground"> (optional)</span>}</Label>
             {f.type === "select" ? (
               <select {...common} className={cn(box, "h-12")}>{f.options?.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
             ) : f.type === "textarea" ? (
-              <textarea {...common} rows={3} className={cn(box, "py-3")} />
+              <textarea {...common} rows={f.rows ?? 3} className={cn(box, "py-3")} />
             ) : f.type === "password" ? (
               <div className="relative">
                 <Input {...common} type={shown[f.name] ? "text" : "password"} autoComplete={f.autoComplete} className="pr-14" />
@@ -89,6 +99,7 @@ export function Form<T extends FieldValues>({ schema, fields, defaults, submit, 
             {f.strength && <Strength control={control} name={f.name} />}
             {(error || f.hint) && <p id={`${fieldId}-help`} className={cn("text-sm", error ? "text-destructive" : "text-muted-foreground")}>{error ?? f.hint}</p>}
           </div>
+          </Fragment>
         );
       })}
       {result && <p role={result.ok ? "status" : "alert"} className={cn("rounded-control p-3 text-sm", result.ok ? "bg-lime/30" : "bg-destructive/10 text-destructive")}>{result.message}</p>}

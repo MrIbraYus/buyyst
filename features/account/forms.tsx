@@ -14,7 +14,6 @@ export function ProfileForm({ values, pickups }: { values: ProfileValues; pickup
       { name: "whatsapp", label: "WhatsApp number", type: "tel", optional: true },
       { name: "alt_phone", label: "Alternative phone number", type: "tel", optional: true },
       { name: "preferred_pickup_id", label: "Preferred pickup point", type: "select", optional: true,
-        hint: pickups.length ? undefined : "No pickup points are listed yet.",
         options: [{ value: "", label: "No preference" }, ...pickups.map((p) => ({ value: p.id, label: p.name }))] },
     ]} />;
 }

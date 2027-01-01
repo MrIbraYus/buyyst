@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { EmptyState } from "@/components/storefront/empty-state";
+import { ItemPicture } from "@/features/orders/item-picture";
 import { ItemStatus } from "@/features/orders/view";
 import { customerOrders, waitingPreorders } from "@/features/orders/queries";
 import { requireUser } from "@/lib/auth";
@@ -18,10 +19,13 @@ export default async function Preorders() {
       <ul className="space-y-3">
         {data.map((i) => (
           <li key={i.id}>
-            <Link href={`/account/orders/${i.order.id}`} className="block rounded-card border bg-surface p-4">
+            <Link href={`/account/orders/${i.order.id}`} className="flex gap-3 rounded-card border bg-surface p-4">
+              <ItemPicture url={i.image_url} size="lg" />
+              <span className="min-w-0 flex-1">
               <span className="block font-semibold">{i.quantity} × {i.product_name}</span>
               <span className="text-sm text-muted-foreground">Order {i.order.reference}</span>
               <ItemStatus item={i} />
+              </span>
             </Link>
           </li>
         ))}

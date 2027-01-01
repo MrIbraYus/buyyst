@@ -5,6 +5,7 @@ import { CircleCheck, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ClearBought } from "@/features/checkout/clear-bought";
 import { PayAgain } from "@/features/checkout/form";
+import { ItemPicture } from "@/features/orders/item-picture";
 import { customerOrder } from "@/features/orders/queries";
 import { requireUser } from "@/lib/auth";
 import { cedis } from "@/lib/format";
@@ -23,7 +24,7 @@ export default async function Order({ params, searchParams }: PageProps<"/checko
   return (
     <div className="mx-auto max-w-2xl px-4 pt-10">
       <div className="text-center">
-        <Icon aria-hidden className={paid ? "mx-auto size-16 animate-in rounded-full bg-lime text-forest zoom-in" : "mx-auto size-14 text-tangerine"} />
+        <Icon aria-hidden className={paid ? "mx-auto size-16 animate-pop rounded-full bg-lime text-forest" : "mx-auto size-14 text-tangerine"} />
         <h1 className="mt-4 text-2xl font-bold text-heading">{paid ? "Order confirmed" : order.payment_status === "failed" ? "Payment did not go through" : "Waiting for payment"}</h1>
         <p className="mt-2 text-muted-foreground">Order {order.reference}</p>
         <p className="mt-2">
@@ -34,7 +35,7 @@ export default async function Order({ params, searchParams }: PageProps<"/checko
       </div>
       <ul className="mt-6 space-y-2 rounded-card border bg-surface p-5 text-sm">
         {order.order_items.map((i) => (
-          <li key={i.id} className="flex justify-between gap-3"><span>{i.quantity} × {i.product_name}{i.is_preorder && " (pre-order)"}</span><span className="shrink-0">{cedis(i.unit_price_minor * i.quantity)}</span></li>
+          <li key={i.id} className="flex items-center gap-3"><ItemPicture url={i.image_url} /><span className="min-w-0 flex-1">{i.quantity} × {i.product_name}{i.is_preorder && " (pre-order)"}</span><span className="shrink-0">{cedis(i.unit_price_minor * i.quantity)}</span></li>
         ))}
         <li className="flex justify-between border-t pt-3"><span>{order.method === "pickup" ? "Pickup" : "Delivery"}</span><span>{order.delivery_fee_minor === null ? "To be arranged" : cedis(order.delivery_fee_minor)}</span></li>
         <li className="flex justify-between font-display text-base font-bold"><span>Total</span><span>{cedis(order.total_minor)}</span></li>

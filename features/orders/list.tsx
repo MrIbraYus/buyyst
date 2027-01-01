@@ -1,18 +1,24 @@
 import Link from "next/link";
+import { ItemPicture } from "./item-picture";
 import { cedis, day } from "@/lib/format";
 import { PAYMENT_LABEL, type FulfilmentStatus, type PaymentStatus } from "./status";
 import { StatusBadge } from "./view";
 
-type Order = { id: string; reference: string; created_at: string; total_minor: number; payment_status: PaymentStatus; fulfilment_status: FulfilmentStatus; contact_name?: string };
+type Order = { order_items: { id: string; image_url: string | null; product_name: string }[]; id: string; reference: string; created_at: string; total_minor: number; payment_status: PaymentStatus; fulfilment_status: FulfilmentStatus; contact_name?: string };
 
 export function OrderList({ orders, base }: { orders: Order[]; base: string }) {
   return (
     <ul className="divide-y rounded-card border bg-surface">
       {orders.map((o) => (
         <li key={o.id}>
-          <Link href={`${base}/${o.id}`} className="flex justify-between gap-3 p-4">
-            <span>
+          <Link href={`${base}/${o.id}`} className="flex items-center gap-3 p-4">
+            <span className="relative shrink-0">
+              <ItemPicture url={o.order_items[0]?.image_url ?? null} size="lg" />
+              {o.order_items.length > 1 && <span className="absolute -right-1 -bottom-1 rounded-full bg-lime px-1.5 text-xs font-bold text-forest">+{o.order_items.length - 1}</span>}
+            </span>
+            <span className="min-w-0 flex-1">
               <span className="block font-semibold">{o.reference}</span>
+              <span className="line-clamp-1 text-sm">{o.order_items.map((i) => i.product_name).join(", ")}</span>
               <span className="block text-sm text-muted-foreground">{[o.contact_name, day(o.created_at), PAYMENT_LABEL[o.payment_status]].filter(Boolean).join(" · ")}</span>
             </span>
             <span className="flex flex-col items-end gap-1"><span className="font-semibold">{cedis(o.total_minor)}</span><StatusBadge status={o.fulfilment_status} /></span>

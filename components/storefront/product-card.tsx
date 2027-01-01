@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Package } from "lucide-react";
+import { HoverImage } from "@/components/storefront/hover-image";
 import { Badge } from "@/components/ui/badge";
 import { AVAILABILITY_LABEL, availabilityOf, priceOf } from "@/features/catalogue/product";
 import type { ProductCardData } from "@/features/catalogue/queries";
@@ -19,12 +20,13 @@ export function ProductCard({ product, sizes = GRID, eager }: { product: Product
   const image = product.product_images[0];
 
   return (
-    <Link href={`/product/${product.slug}`} className="group block">
-      <div className="relative aspect-square overflow-hidden rounded-card bg-muted">
+    <Link href={`/product/${product.slug}`} className="group relative block">
+      <div className="relative aspect-square overflow-hidden rounded-card bg-muted transition-transform duration-150 ease-brand group-active:scale-[0.98]">
         {image
           ? <Image src={image.url} alt={image.alt || product.name} fill sizes={sizes} loading={eager ? "eager" : undefined}
-              className={cn("object-cover transition-transform duration-500 ease-brand group-hover:scale-105", availability === "out_of_stock" && "opacity-60")} />
+              className={cn("object-cover transition-transform duration-500 ease-brand group-hover:scale-105 group-focus-visible:scale-105", availability === "out_of_stock" && "opacity-60")} />
           : <Package aria-hidden className="absolute inset-0 m-auto size-10 text-muted-foreground" />}
+        {product.product_images[1] && <HoverImage url={product.product_images[1].url} sizes={sizes} />}
         <Badge variant={availability === "out_of_stock" ? "neutral" : availability} className="absolute top-2 left-2">{AVAILABILITY_LABEL[availability]}</Badge>
       </div>
       <h3 className="mt-3 line-clamp-2 font-sans text-sm font-medium tracking-normal">{product.name}</h3>

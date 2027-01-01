@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { EmptyState } from "@/components/storefront/empty-state";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ItemPicture } from "@/features/orders/item-picture";
 import { readyText, subtotalOf, useQuote } from "@/features/cart/view";
 import { cedis } from "@/lib/format";
 import { pay, payAgain, type PayResult } from "./actions";
@@ -65,7 +66,7 @@ export function CheckoutForm({ addresses, zones, pickups, preferredPickup, ready
     <>
       <Step title="Delivery or pickup">
         <div className="grid grid-cols-2 gap-3">
-          {(["delivery", "pickup"] as const).map((m) => (
+          {(["delivery", ...(pickups.length ? ["pickup" as const] : [])] as const).map((m) => (
             <label key={m} className={option}><input type="radio" name="method" checked={method === m} onChange={() => setMethod(m)} className="accent-primary" /><span className="font-semibold">{m === "delivery" ? "Delivery" : "Pickup"}</span></label>
           ))}
         </div>
@@ -95,7 +96,6 @@ export function CheckoutForm({ addresses, zones, pickups, preferredPickup, ready
         </Step>
       ) : (
         <Step title="Pickup point">
-          {!pickups.length && <p className="text-muted-foreground">No pickup points are listed yet. Choose delivery.</p>}
           {pickups.length > 5 && (
             <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by town or courier" aria-label="Search pickup points" className="mb-3 h-12 w-full rounded-control border border-input bg-surface px-4 text-base" />
           )}
@@ -115,8 +115,8 @@ export function CheckoutForm({ addresses, zones, pickups, preferredPickup, ready
         <div className="rounded-card border bg-surface p-5">
           <ul className="space-y-2 text-sm">
             {lines.map((l) => (
-              <li key={l.variantId} className="flex justify-between gap-3">
-                <span>{l.quantity} × {l.name}{l.option && ` (${l.option})`}{l.preorder && <span className="block text-muted-foreground">Pre-order. {readyText(l.ready)}</span>}{l.problem && <span className="block text-destructive">{l.problem}</span>}</span>
+              <li key={l.variantId} className="flex items-center gap-3"><ItemPicture url={l.image ?? null} />
+                <span className="min-w-0 flex-1">{l.quantity} × {l.name}{l.option && ` (${l.option})`}{l.preorder && <span className="block text-muted-foreground">Pre-order. {readyText(l.ready)}</span>}{l.problem && <span className="block text-destructive">{l.problem}</span>}</span>
                 <span className="shrink-0">{cedis(l.price * l.quantity)}</span>
               </li>
             ))}
@@ -128,7 +128,7 @@ export function CheckoutForm({ addresses, zones, pickups, preferredPickup, ready
           </dl>
           {(message || missing) && <p role="alert" className="mt-3 text-sm text-destructive">{message ?? missing}</p>}
           <Button size="lg" className="mt-4 w-full" disabled={pending || !!missing || !open || !checkoutId} onClick={submit}>{pending ? "Please wait…" : "Pay with Mobile Money or card"}</Button>
-          <p className="mt-2 text-center text-xs text-muted-foreground">{open ? "You will pay securely on Paystack. Buyyst never sees your card or PIN." : "Online payment is not open yet."}</p>
+          <p className="mt-2 text-center text-xs text-muted-foreground">{open ? "You will pay securely on Paystack. Buyyst never sees your card or PIN." : "Online payment is unavailable right now."}</p>
           <p className="mt-2 text-center text-xs text-muted-foreground">You must be 18 or older to order. Read our <Link href="/info/terms" className="underline">terms</Link>, <Link href="/info/returns" className="underline">returns</Link> and <Link href="/info/preorder-policy" className="underline">pre-order</Link> policies before you pay.</p>
         </div>
       </Step>

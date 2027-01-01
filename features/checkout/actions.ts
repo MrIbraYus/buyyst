@@ -12,7 +12,7 @@ import { checkoutSchema, type CheckoutInput } from "./schema";
 /** Either an address to send the customer to, or why not. */
 export type PayResult = { url: string } | { message: string };
 
-const CLOSED: PayResult = { message: "Online payment is not open yet. Message us on WhatsApp to order." };
+const CLOSED: PayResult = { message: "Online payment is unavailable right now. Message us on WhatsApp for help." };
 
 function explain(error: unknown): PayResult {
   if (error instanceof Refusal) return { message: `${error.message.charAt(0).toUpperCase()}${error.message.slice(1)}.` };
@@ -30,7 +30,7 @@ export async function pay(input: CheckoutInput): Promise<PayResult> {
   const { db, user } = await requireUser("/checkout");
   const parsed = checkoutSchema.safeParse(input);
   if (!parsed.success) return { message: "Check your cart and delivery choice, then try again." };
-  if (!paymentsOpen()) return CLOSED;
+  if (!(await paymentsOpen())) return CLOSED;
   let request: PaymentRequest;
   try { request = await placeOrder(db, user.id, parsed.data); } catch (error) { return explain(error); }
   return start(request);
@@ -39,7 +39,7 @@ export async function pay(input: CheckoutInput): Promise<PayResult> {
 export async function payAgain(orderId: string): Promise<PayResult> {
   const { db, user } = await requireUser(`/checkout/${encodeURIComponent(orderId)}`);
   if (!docId.safeParse(orderId).success) return { message: "Order not found." };
-  if (!paymentsOpen()) return CLOSED;
+  if (!(await paymentsOpen())) return CLOSED;
   const order = await customerOrder(db, user.id, orderId);
   if (!order) return { message: "Order not found." };
   // The last attempt may have gone through since the page was loaded, so ask before charging again.

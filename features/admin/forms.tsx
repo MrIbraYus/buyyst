@@ -2,12 +2,11 @@
 import type { z } from "zod";
 import { Form, type Field } from "@/components/form";
 import { ENUMS } from "@/lib/types";
-import { saveContact, saveFaq, savePickup, saveProduct, saveZone } from "./actions";
-import { contactSchema, faqSchema, pickupSchema, productSchema, zoneSchema } from "./schemas";
+import { saveFaq, savePickup, saveProduct, saveZone } from "./actions";
+import { faqSchema, pickupSchema, productSchema, zoneSchema } from "./schemas";
 
 type Pickup = z.input<typeof pickupSchema>;
 type Zone = z.input<typeof zoneSchema>;
-type Contact = z.input<typeof contactSchema>;
 type FaqValues = z.input<typeof faqSchema>;
 export type ProductValues = z.input<typeof productSchema>;
 
@@ -23,12 +22,6 @@ const zoneFields: Field<Zone>[] = [
   { name: "estimated_period", label: "Estimated delivery period", optional: true },
   { name: "is_active", label: "Show to customers", type: "checkbox" },
 ];
-const contactFields: Field<Contact>[] = [
-  { name: "phone", label: "Phone number", type: "tel" }, { name: "whatsapp", label: "WhatsApp number", type: "tel" },
-  { name: "email", label: "Email address", type: "email", optional: true },
-  { name: "coverage", label: "Delivery coverage and instructions", type: "textarea", optional: true },
-];
-
 export function PickupForm({ id, values }: { id: string | null; values: Pickup }) {
   return <Form schema={pickupSchema} fields={pickupFields} defaults={values} submit="Save pickup point" action={(v) => savePickup(id, v)} />;
 }
@@ -43,9 +36,6 @@ const faqFields: Field<FaqValues>[] = [
 ];
 export function FaqForm({ id, values }: { id: string | null; values: FaqValues }) {
   return <Form schema={faqSchema} fields={faqFields} defaults={values} submit="Save question" action={(v) => saveFaq(id, v)} />;
-}
-export function ContactForm({ values }: { values: Contact }) {
-  return <Form schema={contactSchema} fields={contactFields} defaults={values} submit="Save contact details" action={saveContact} />;
 }
 
 export function ProductForm({ id, values, categories }: { id: string; values: ProductValues; categories: { id: string; name: string }[] }) {

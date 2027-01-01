@@ -6,7 +6,7 @@ import { ProductView } from "@/components/storefront/product-view";
 import { wishlist } from "@/features/cart/queries";
 import { Section } from "@/components/storefront/section";
 import { availabilityOf, priceOf } from "@/features/catalogue/product";
-import { getContact, getProduct, listProducts } from "@/features/catalogue/queries";
+import { getBusiness, getProduct, listProducts } from "@/features/catalogue/queries";
 import { getSession } from "@/lib/auth";
 import { day } from "@/lib/format";
 
@@ -25,7 +25,7 @@ export default async function ProductPage({ params }: PageProps<"/product/[slug]
   const product = await getProduct((await params).slug);
   if (!product) notFound();
   const category = product.category;
-  const [contact, related] = await Promise.all([getContact(), category ? listProducts({ category: category.slug }, 5) : null]);
+  const [contact, related] = await Promise.all([getBusiness(), category ? listProducts({ category: category.slug }, 5) : null]);
   const session = await getSession();
   const wished = session ? (await wishlist(session.db, session.user.id)).includes(product.id) : false;
   const others = related?.products.filter((p) => p.id !== product.id).slice(0, 4) ?? [];

@@ -1,9 +1,11 @@
 import "server-only";
+import { getBusiness } from "@/features/catalogue/queries";
 import { confirmPayment, failPayment, orderOfPayment } from "@/features/orders/service";
 import { firebase, requireFirebase } from "@/lib/firebase";
 import { paystackKey, verifyTransaction } from "@/lib/paystack";
 
-export const paymentsOpen = () => Boolean(paystackKey() && firebase());
+/** Open with a payment key, a database, and the Super Admin's switch left on. */
+export const paymentsOpen = async () => Boolean(paystackKey() && firebase()) && (await getBusiness()).onlinePayments;
 
 /** Asks Paystack what happened and records it. Returns the order, or null for a reference we do not know. */
 export async function settle(reference: string): Promise<string | null> {

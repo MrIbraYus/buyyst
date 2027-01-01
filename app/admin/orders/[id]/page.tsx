@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
 import { Button } from "@/components/ui/button";
 import { addNote, recordRefund, updateItems } from "@/features/admin/actions";
 import { PageHeader } from "@/features/admin/list";
-import { FULFILMENT_LABEL, paymentLabel, type FulfilmentStatus } from "@/features/orders/status";
+import { canMove, FULFILMENT_LABEL, paymentLabel, type FulfilmentStatus } from "@/features/orders/status";
+import { ItemPicture } from "@/features/orders/item-picture";
 import { Destination, ItemStatus, StatusBadge, Timeline } from "@/features/orders/view";
 import { requirePermission } from "@/lib/auth";
 import { row } from "@/lib/db";
@@ -20,6 +22,9 @@ export default async function OrderPage({ params }: PageProps<"/admin/orders/[id
   if (!order) notFound();
 
   const steps: FulfilmentStatus[] = order.method === "pickup" ? ["ready_for_pickup", "completed", "cancelled"] : ["ready_for_delivery", "out_for_delivery", "completed", "cancelled"];
+  // Offer only what at least one item can actually do next. Nothing but cancelling happens before payment.
+  const next = steps.filter((s) => (s === "cancelled" || order.payment_status !== "pending") && order.order_items.some((i) => canMove(order.method, i.fulfilment_status, s)));
+  const waitingForStock = order.payment_status === "paid" && order.order_items.some((i) => i.fulfilment_status === "awaiting_availability");
   const card = "rounded-card border bg-surface p-4";
   const box = "rounded-control border border-input bg-surface px-3 py-2 text-base";
 
@@ -36,13 +41,19 @@ export default async function OrderPage({ params }: PageProps<"/admin/orders/[id
           {order.order_items.map((i) => (
             <label key={i.id} className="flex items-start gap-3">
               <input type="checkbox" name="item" value={i.id} disabled={["completed", "cancelled"].includes(i.fulfilment_status)} className="mt-1 size-5 accent-primary" />
+              <ItemPicture url={i.image_url} />
               <span className="flex-1">{i.quantity} × {i.product_name} <span className="text-sm text-muted-foreground">{i.sku}</span><ItemStatus item={i} /></span>
               <span>{cedis(i.unit_price_minor * i.quantity)}</span>
             </label>
           ))}
+          {waitingForStock && (
+            <p className="rounded-control bg-tangerine/20 p-3 text-sm">
+              Items awaiting availability move on once their stock arrives. Record it under <Link href="/admin/preorders" className="font-semibold underline">Pre-orders</Link>.
+            </p>
+          )}
           <input name="message" maxLength={500} placeholder="Message to the customer (optional)" aria-label="Message to the customer" className={box} />
           <div className="flex flex-wrap gap-2">
-            {steps.map((s) => <Button key={s} name="status" value={s} variant={s === "cancelled" ? "outline" : "default"}>{s === "cancelled" ? "Cancel items" : `Mark ${FULFILMENT_LABEL[s].toLowerCase()}`}</Button>)}
+            {next.map((s) => <Button key={s} name="status" value={s} variant={s === "cancelled" ? "outline" : "default"}>{s === "cancelled" ? "Cancel items" : `Mark ${FULFILMENT_LABEL[s].toLowerCase()}`}</Button>)}
           </div>
         </ActionForm>
       </section>

@@ -30,7 +30,7 @@ export default async function Checkout() {
             alt_phone: profile.alt_phone ?? "", preferred_pickup_id: profile.preferred_pickup_id ?? "" }} />
         </Card>
       </details>
-      <CheckoutForm addresses={addresses} zones={zones} pickups={pickups} preferredPickup={profile.preferred_pickup_id} ready={ready} open={paymentsOpen()} />
+      <CheckoutForm addresses={addresses} zones={zones} pickups={pickups} preferredPickup={profile.preferred_pickup_id} ready={ready} open={await paymentsOpen()} />
     </div>
   );
 }

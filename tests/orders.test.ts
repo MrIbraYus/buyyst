@@ -1,3 +1,4 @@
+import { canMove } from "../features/orders/status";
 import { beforeEach, describe, expect, it } from "vitest";
 import { unreadNotifications } from "../features/notifications/queries";
 import * as shop from "../features/orders/service";
@@ -164,5 +165,14 @@ describe("unread notifications", () => {
     await db.collection("notifications").doc(db.dump<Notification>("notifications")[0].id).update({ read_at: "2027-01-01" });
     expect(await unreadNotifications(db, "ama")).toHaveLength(1);
     expect(await unreadNotifications(db, "kofi")).toEqual([]);
+  });
+});
+
+describe("status steps", () => {
+  it("offers only what can follow", () => {
+    expect(canMove("delivery", "awaiting_availability", "completed")).toBe(false);
+    expect(canMove("delivery", "awaiting_availability", "cancelled")).toBe(true);
+    expect(canMove("delivery", "product_available", "ready_for_delivery")).toBe(true);
+    expect(canMove("pickup", "product_available", "ready_for_delivery")).toBe(false);
   });
 });

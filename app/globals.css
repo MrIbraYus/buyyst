@@ -67,6 +67,13 @@
   --radius-control: 0.875rem;
   --radius-card: 1.25rem;
   --ease-brand: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Motion timings. Scripted movement takes its own from lib/motion.ts. */
+  --animate-pop: pop 350ms var(--ease-brand);
+  --animate-fade: fade 220ms ease-out;
+  --animate-rise: rise 300ms var(--ease-brand);
+  @keyframes pop { 0% { transform: scale(0.6); } 60% { transform: scale(1.18); } 100% { transform: scale(1); } }
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes rise { from { opacity: 0; transform: translateY(16px); } }
 }
 
 @layer base {
@@ -75,6 +82,14 @@
   h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.02em; }
   :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 }
+
+/* On phones the logo row slides away while reading down, leaving the search box. It returns on the way up or on focus. */
+@media (width < 48rem) {
+  .site-header { transition: transform 250ms var(--ease-brand); }
+  html[data-compact] .site-header:not(:focus-within) { transform: translateY(-4.25rem); }
+}
+
+html:has(dialog[open]) { overflow: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

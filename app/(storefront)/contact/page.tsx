@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
-import { Check, Mail, MapPin, MessageCircle, Phone, ShieldCheck } from "lucide-react";
+import { Check, Clock, Mail, MapPin, MessageCircle, Phone, ShieldCheck } from "lucide-react";
 import { PageHero, RelatedPages } from "@/components/storefront/info";
-import { getContact } from "@/features/catalogue/queries";
-import { BUSINESS } from "@/lib/business";
+import { getBusiness } from "@/features/catalogue/queries";
 import { phoneLabel, whatsappLink } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Contact", description: "Call or WhatsApp Buyyst about a product, an order, delivery or pickup." };
@@ -10,7 +9,7 @@ export const metadata: Metadata = { title: "Contact", description: "Call or What
 const READY = ["Your order number", "The item name", "What you would like us to do", "Photos, if something is damaged"];
 
 export default async function Contact() {
-  const contact = await getContact();
+  const contact = await getBusiness();
   const ways = [
     { icon: MessageCircle, title: "WhatsApp", value: phoneLabel(contact.whatsapp), text: "Best for photos and product questions.", href: whatsappLink(contact.whatsapp), colour: "bg-lime" },
     { icon: Phone, title: "Call us", value: phoneLabel(contact.phone), text: "Orders, delivery and pickup.", href: `tel:${contact.phone}`, colour: "bg-ice" },
@@ -31,13 +30,29 @@ export default async function Contact() {
           </li>
         ))}
       </ul>
-      <section className="mt-3 flex flex-wrap items-center justify-between gap-4 rounded-card border bg-surface p-6">
-        <div>
-          <h2 className="flex items-center gap-2 text-lg font-bold text-heading"><MapPin aria-hidden className="size-5" />Business address</h2>
-          <address className="mt-2 text-sm not-italic">{BUSINESS.legalName}<br />{BUSINESS.address}</address>
+      {(contact.hours || contact.address) && (
+        <div className="mt-3 grid gap-3 md:grid-cols-2">
+          {contact.hours && (
+            <section className="rounded-card border bg-surface p-6">
+              <h2 className="flex items-center gap-2 text-lg font-bold text-heading"><Clock aria-hidden className="size-5" />Business hours</h2>
+              <p className="mt-2 text-sm whitespace-pre-line">{contact.hours}</p>
+              {contact.response_target && <p className="mt-2 text-sm text-muted-foreground">{contact.response_target}</p>}
+            </section>
+          )}
+          {contact.address && (
+            <section className="rounded-card border bg-surface p-6">
+              <h2 className="flex items-center gap-2 text-lg font-bold text-heading"><MapPin aria-hidden className="size-5" />Business address</h2>
+              <address className="mt-2 text-sm not-italic">{contact.address}{contact.digital_address && <><br />{contact.digital_address}</>}</address>
+              {contact.map_url && <a href={contact.map_url} target="_blank" rel="noreferrer" className="mt-2 inline-block py-2 text-sm font-semibold underline underline-offset-4">View on Google Maps</a>}
+            </section>
+          )}
         </div>
-        <a href={BUSINESS.mapUrl} target="_blank" rel="noreferrer" className="py-2 text-sm font-semibold underline underline-offset-4">View on Google Maps</a>
-      </section>
+      )}
+      {contact.socials.length > 0 && (
+        <ul aria-label="Social media" className="mt-3 flex flex-wrap gap-2">
+          {contact.socials.map(([name, url]) => <li key={name}><a href={url} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center rounded-full border border-input px-5 text-sm font-semibold hover:bg-muted">{name}</a></li>)}
+        </ul>
+      )}
       <div className="mt-8 grid gap-3 md:grid-cols-2">
         <section className="rounded-card border bg-surface p-6">
           <h2 className="text-lg font-bold text-heading">Have this ready</h2>

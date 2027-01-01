@@ -34,7 +34,8 @@ Section numbers refer to `SPEC.md`.
 - [ ] Phase 10: testing, security review, documentation, deployment (§27, §28)
 - [x] Information pages (§20)
   - [x] Returns, pre-order, privacy and terms pages written from the owner's policy document; FAQs published
-  - [ ] Waiting on the owner: registration number, business address, emails, support hours
+  - [x] Super Admin Business settings: contact, hours, legal details, social links, payment switch, editable policies (details: `BUSINESS_CONFIGURATION.md`)
+  - [ ] Optional details still to enter: see `BUSINESS_CONFIGURATION.md`
 
 ## Business configuration needed before launch
 - [ ] Official email (`info.buyyst.com` is not an address)
@@ -51,3 +52,9 @@ Section numbers refer to `SPEC.md`.
 - [x] Edit and delete from the product list (a product with orders is archived, not erased)
 - [x] Purchases page: what was paid for and who bought it
 - [ ] Not checked signed in on the real project; one test upload to Cloudinary worked
+
+## 2027-01-01: order pages and motion
+- [x] Staff order page offers only the next possible steps and points to Pre-orders for items awaiting stock (unit test; not yet clicked through signed in).
+- [x] Product pictures on customer order, pre-order, confirmation and checkout screens (not yet viewed signed in).
+- [x] Storefront motion; see ANIMATION_RESEARCH.md.
+- [ ] Check motion with reduced motion on and on a real phone.

@@ -23,7 +23,9 @@ export function BottomNav() {
             <li key={href}>
               <Link href={href} aria-current={active ? "page" : undefined}
                 className={cn("flex flex-col items-center gap-1 py-2 text-xs font-medium text-muted-foreground", active && "text-foreground")}>
-                <span className={cn("relative rounded-full px-4 py-1 transition-colors", active && "bg-lime text-forest")}><Icon aria-hidden className="size-5" />{href === "/cart" && <CartCount />}</span>
+                <span data-cart={href === "/cart" || undefined} className="relative px-4 py-1">
+                  {active && <span aria-hidden className="absolute inset-0 animate-pop rounded-full bg-lime" />}
+                  <Icon aria-hidden className={cn("relative size-5", active && "text-forest")} />{href === "/cart" && <CartCount />}</span>
                 {label}
               </Link>
             </li>

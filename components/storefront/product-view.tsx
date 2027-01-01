@@ -1,14 +1,15 @@
 "use client";
 import Image from "next/image";
-import { Check, Heart, MessageCircle, Minus, Package, Plus, Share2, ShoppingBag, ZoomIn, ZoomOut } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Heart, Maximize2, MessageCircle, Minus, Package, Plus, Share2, ShoppingBag, X, ZoomIn, ZoomOut } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { toggleWishlist } from "@/features/cart/actions";
 import { addToCart } from "@/features/cart/store";
 import { AVAILABILITY_LABEL, availabilityOf, priceOf, type Availability } from "@/features/catalogue/product";
 import { cedis, whatsappLink } from "@/lib/format";
+import { flyToCart, MOTION } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 type Variant = { id: string; sku: string; options: unknown; price_minor: number | null; sale_price_minor: number | null; stock_available: number | null; is_active: boolean };
@@ -32,6 +33,36 @@ export function ProductView({ product, images, variants, ready, whatsapp, wished
   const [zoom, setZoom] = useState<string | null>(null);
   const [wanted, setWanted] = useState(1);
   const [copied, setCopied] = useState(false);
+  const [full, setFull] = useState(false);
+  const [scrolledPast, setScrolledPast] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const buyButtons = useRef<HTMLDivElement>(null);
+  const swipeFrom = useRef<number | null>(null);
+  const swiped = useRef(false);
+
+  const step = (by: number) => { setImageIndex((i) => (i + by + images.length) % images.length); setZoom(null); };
+  const swipe = {
+    onPointerDown: (e: React.PointerEvent) => { swipeFrom.current = e.clientX; swiped.current = false; },
+    onPointerUp: (e: React.PointerEvent) => {
+      const moved = e.clientX - (swipeFrom.current ?? e.clientX);
+      if (images.length > 1 && Math.abs(moved) > MOTION.swipe) { swiped.current = true; step(moved < 0 ? 1 : -1); }
+    },
+  };
+
+  useEffect(() => { if (full) dialog.current?.showModal(); }, [full]);
+  useEffect(() => {
+    if (!added) return;
+    const timer = setTimeout(() => setAdded(undefined), MOTION.added);
+    return () => clearTimeout(timer);
+  }, [added]);
+  // The bar at the bottom of a phone appears only once the real buttons have been scrolled past.
+  useEffect(() => {
+    const el = buyButtons.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(([entry]) => setScrolledPast(!entry.isIntersecting), { rootMargin: "-72px 0px 100000px 0px" });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [variantId]);
 
   const variant = active.find((v) => v.id === variantId);
   const availability = availabilityOf(product, variant ? [variant] : []);
@@ -50,24 +81,57 @@ export function ProductView({ product, images, variants, ready, whatsapp, wished
     } catch { /* The visitor closed the share sheet. */ }
   }
 
+  function add(from: Element) {
+    if (!variant) return;
+    addToCart(variant.id, quantity);
+    setAdded(variant.id);
+    flyToCart(from);
+  }
+
   const ask = () => `Hello Buyyst, I'm interested in ${product.name}${chosen ? ` (${chosen})` : ""}${variant ? `, SKU ${variant.sku}` : ""}. Quantity: ${quantity}.`;
 
   return (
     <div className="grid gap-6 *:min-w-0 md:grid-cols-2 md:gap-10">
       <div>
-        <button type="button" disabled={!image} aria-label={zoom ? "Zoom out" : "Zoom in"} aria-pressed={zoom !== null}
+        <div className="relative">
+        <button type="button" disabled={!image} {...swipe} aria-label={zoom ? "Zoom out" : "Zoom in"} aria-pressed={zoom !== null}
           onClick={(e) => {
+            // The end of a swipe is not a press.
+            if (swiped.current) { swiped.current = false; return; }
             const box = e.currentTarget.getBoundingClientRect();
             // A keyboard "click" has no position, so zoom to the middle.
             setZoom(zoom ? null : e.detail ? `${((e.clientX - box.left) / box.width) * 100}% ${((e.clientY - box.top) / box.height) * 100}%` : "50% 50%");
           }}
-          className={cn("relative block aspect-square w-full overflow-hidden rounded-card bg-muted", zoom ? "cursor-zoom-out" : "cursor-zoom-in")}>
+          className={cn("relative block aspect-square w-full touch-pan-y overflow-hidden rounded-card bg-muted select-none", zoom ? "cursor-zoom-out" : "cursor-zoom-in")}>
           {image
-            ? <Image src={image.url} alt={image.alt || product.name} fill priority sizes={zoom ? "1440px" : "(min-width: 768px) 540px, 100vw"}
-                className="object-cover transition-transform duration-300 ease-brand" style={{ transformOrigin: zoom ?? "center", transform: zoom ? "scale(2.2)" : undefined }} />
+            ? <Image key={image.id} draggable={false} src={image.url} alt={image.alt || product.name} fill priority sizes={zoom ? "1440px" : "(min-width: 768px) 540px, 100vw"}
+                className="animate-fade object-cover transition-transform duration-300 ease-brand" style={{ transformOrigin: zoom ?? "center", transform: zoom ? "scale(2.2)" : undefined }} />
             : <Package aria-hidden className="absolute inset-0 m-auto size-16 text-muted-foreground" />}
           {image && <span aria-hidden className="absolute right-3 bottom-3 grid size-10 place-items-center rounded-full bg-surface/90">{zoom ? <ZoomOut className="size-5" /> : <ZoomIn className="size-5" />}</span>}
         </button>
+        {image && (
+          <button type="button" aria-label="View full screen" onClick={() => setFull(true)} className="absolute top-3 right-3 grid size-11 place-items-center rounded-full bg-surface/90">
+            <Maximize2 aria-hidden className="size-5" />
+          </button>
+        )}
+        </div>
+        {full && image && (
+          <dialog ref={dialog} aria-label={`${product.name} pictures`} onClose={() => setFull(false)}
+            onKeyDown={(e) => { if (images.length > 1 && e.key === "ArrowLeft") step(-1); if (images.length > 1 && e.key === "ArrowRight") step(1); }}
+            className="m-0 h-dvh max-h-none w-screen max-w-none animate-fade bg-background text-foreground">
+            <div className="relative h-full touch-pan-y select-none" {...swipe}>
+              <Image key={image.id} draggable={false} src={image.url} alt={image.alt || product.name} fill sizes="100vw" className="animate-fade object-contain" />
+            </div>
+            <Button type="button" variant="outline" size="icon" aria-label="Close" autoFocus onClick={() => dialog.current?.close()} className="absolute top-3 right-3"><X /></Button>
+            {images.length > 1 && (
+              <div className="absolute inset-x-0 bottom-4 flex items-center justify-center gap-4">
+                <Button type="button" variant="outline" size="icon" aria-label="Previous picture" onClick={() => step(-1)}><ChevronLeft /></Button>
+                <span aria-live="polite" className="rounded-full bg-surface px-3 py-1 text-sm font-bold">{imageIndex + 1} of {images.length}</span>
+                <Button type="button" variant="outline" size="icon" aria-label="Next picture" onClick={() => step(1)}><ChevronRight /></Button>
+              </div>
+            )}
+          </dialog>
+        )}
         {images.length > 1 && (
           <ul className="mt-3 flex gap-2 overflow-x-auto pb-1">
             {images.map((img, i) => (
@@ -123,11 +187,19 @@ export function ProductView({ product, images, variants, ready, whatsapp, wished
         )}
 
         {availability !== "out_of_stock" && variant && (
-          <div className="mt-6 grid gap-3 sm:grid-cols-2">
-            <Button type="button" size="lg" onClick={() => { addToCart(variant.id, quantity); setAdded(variant.id); }}>
-              {added === variant.id ? <Check /> : <ShoppingBag />} {added === variant.id ? "Added to cart" : "Add to cart"}
+          <div ref={buyButtons} className="mt-6 grid gap-3 sm:grid-cols-2">
+            <Button type="button" size="lg" onClick={(e) => add(e.currentTarget)}>
+              {added === variant.id ? <Check className="animate-pop" /> : <ShoppingBag />} {added === variant.id ? "Added to cart" : "Add to cart"}
             </Button>
             <Button type="button" variant="accent" size="lg" onClick={() => { addToCart(variant.id, quantity); router.push("/checkout"); }}>Buy now</Button>
+          </div>
+        )}
+        {scrolledPast && availability !== "out_of_stock" && variant && (
+          <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 flex animate-rise items-center gap-3 border-t bg-surface px-4 py-2 md:hidden">
+            <p className="min-w-0 flex-1"><span className="block truncate text-sm">{product.name}</span><span className="font-display font-bold">{cedis(price.now)}</span></p>
+            <Button type="button" onClick={(e) => add(e.currentTarget)}>
+              {added === variant.id ? <Check className="animate-pop" /> : <ShoppingBag />} {added === variant.id ? "Added" : "Add to cart"}
+            </Button>
           </div>
         )}
         <p role="status" className="sr-only">{added === variant?.id && added ? `${product.name} added to your cart` : ""}</p>
