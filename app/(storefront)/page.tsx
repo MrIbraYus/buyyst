@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/storefront/empty-state";
 import { ProductCard, ProductGrid } from "@/components/storefront/product-card";
 import { Section } from "@/components/storefront/section";
 import { Button } from "@/components/ui/button";
+import { rotate, shopTurn } from "@/features/catalogue/product";
 import { listBanners, listCategories, listProducts, type ProductCardData } from "@/features/catalogue/queries";
 
 /** A swipeable row, used where a grid would repeat the section above. */
@@ -24,11 +25,18 @@ const REASONS = [
   { icon: PhoneCall, title: "We call you", body: "Staff contact you to arrange delivery or collection." },
 ];
 
+
 export default async function Home() {
+  const turn = shopTurn();
+  const mixed = async (params: Parameters<typeof listProducts>[0], take: number, pool = 10_000) => {
+    const { products, total } = await listProducts(params, pool);
+    return { products: rotate(products, turn, take), total };
+  };
   const [banners, categories, available, preorders, featured, latest, offers] = await Promise.all([
     listBanners(), listCategories(),
-    listProducts({ availability: "available" }, 8), listProducts({ availability: "preorder" }, 8),
-    listProducts({ featured: "1" }, 3), listProducts({}, 10), listProducts({ offers: "1" }, 8),
+    mixed({ availability: "available" }, 8), mixed({ availability: "preorder" }, 8),
+    // New arrivals stay recent: ten of the newest sixty.
+    mixed({ featured: "1" }, 3), mixed({}, 10, 60), mixed({ offers: "1" }, 8),
   ]);
 
   return (

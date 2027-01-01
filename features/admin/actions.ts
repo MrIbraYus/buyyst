@@ -9,9 +9,10 @@ import { requirePermission } from "@/lib/auth";
 import { destroyImage, ownImage, uploadTicket, type UploadTicket } from "@/lib/cloudinary";
 import { rows } from "@/lib/db";
 import { docId } from "@/lib/ids";
-import type { Permission } from "@/lib/roles";
+import type { Permission, Role } from "@/lib/roles";
 import { ENUMS, type Pickup, type Zone } from "@/lib/types";
 import * as catalogue from "./catalogue";
+import { setRole } from "./users";
 import { filterZones } from "./queries";
 import { bannerSchema, categorySchema, faqSchema, newProductSchema, pickupSchema, productSchema, ratesSchema, variantSchema, zoneSchema } from "./schemas";
 
@@ -41,6 +42,15 @@ const firstError = (error: z.ZodError): Result => ({ ok: false, message: error.i
 
 const staff = (permission: Permission, page: string) => requirePermission(permission, page);
 const fields = (form: FormData) => Object.fromEntries(form) as Record<string, string>;
+
+// ------------------------------------------------------------- users
+
+export async function changeRole(userId: string, form: FormData) {
+  const { db, user } = await staff("roles.manage", "/admin/users");
+  if (!docId.safeParse(userId).success) return;
+  await setRole(db, user.id, userId, form.get("role") as Role);
+  revalidatePath("/admin/users");
+}
 
 // ------------------------------------------------------------- orders and pre-orders
 

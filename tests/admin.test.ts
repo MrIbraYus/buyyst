@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import * as catalogue from "../features/admin/catalogue";
+import { filterUsers, setRole } from "../features/admin/users";
+import { rotate } from "../features/catalogue/product";
 import { pageNumbers } from "../features/admin/list";
 import { dailySales, filterZones, paginate, purchases } from "../features/admin/queries";
 import { bannerSchema, faqSchema, newProductSchema, productSchema, variantSchema, zoneSchema } from "../features/admin/schemas";
@@ -117,5 +119,28 @@ describe("delivery settings", () => {
     const faq = { topic: "Delivery", question: "Where?", answer: "Ghana.", position: "1", is_published: false };
     expect(faqSchema.parse(faq).position).toBe(1);
     expect(faqSchema.safeParse({ ...faq, answer: " " }).success).toBe(false);
+  });
+});
+
+describe("users and roles", () => {
+  it("lets a role be given to someone else, never to yourself, and records it", async () => {
+    const db = fakeFirestore();
+    for (const id of ["boss", "ama"]) await db.collection("users").doc(id).set({ full_name: id, email: `${id}@x.test`, phone: null, role: id === "boss" ? "super_admin" : "customer", created_at: "2027-01-01" });
+    await setRole(db, "boss", "ama", "admin");
+    expect(db.dump<{ id: string; role: string }>("users").find((u) => u.id === "ama")?.role).toBe("admin");
+    expect(db.dump("audit_logs")).toHaveLength(1);
+    await expect(setRole(db, "boss", "boss", "customer")).rejects.toThrow(/own role/);
+    await expect(setRole(db, "boss", "ama", "owner" as never)).rejects.toThrow(/choose a role/);
+    await expect(setRole(db, "boss", "nobody", "admin")).rejects.toThrow(/no longer exists/);
+    expect(filterUsers(db.dump("users"), { role: "admin" }).map((u) => u.id)).toEqual(["ama"]);
+  });
+});
+
+describe("home page rotation", () => {
+  const items = Array.from({ length: 30 }, (_, i) => ({ id: `p${i}` }));
+  it("holds still within a turn and changes with the next", () => {
+    expect(rotate(items, 1, 8)).toEqual(rotate(items, 1, 8));
+    expect(rotate(items, 2, 8)).not.toEqual(rotate(items, 1, 8));
+    expect(new Set(rotate(items, 1, 30)).size).toBe(30);
   });
 });

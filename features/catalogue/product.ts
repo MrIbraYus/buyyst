@@ -9,6 +9,19 @@ export function priceOf(product: Priced, variant?: Pick<Variant, "price_minor" |
   return { now: sale ?? regular, was: sale != null ? regular : null };
 }
 
+/** The same mix for everyone during one `turn`, a different one in the next. */
+export function rotate<T extends { id: string }>(items: T[], turn: number, take: number): T[] {
+  const place = (id: string) => {
+    let hash = 2166136261;
+    for (const letter of `${turn}:${id}`) hash = Math.imul(hash ^ letter.charCodeAt(0), 16777619);
+    return hash >>> 0;
+  };
+  return [...items].sort((a, b) => place(a.id) - place(b.id)).slice(0, take);
+}
+
+/** Moves on every three hours, which reshuffles the home page. */
+export const shopTurn = () => Math.floor(Date.now() / (3 * 60 * 60_000));
+
 export type Availability = "available" | "preorder" | "out_of_stock";
 
 export function availabilityOf(product: { availability: Availability }, variants: Variant[]): Availability {
