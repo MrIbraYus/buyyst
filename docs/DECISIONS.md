@@ -25,3 +25,11 @@ Footer has a curved lime-lined top, a WhatsApp help strip, three badges and a fa
 
 ## 2027-01-01: delivery types and batch 3
 One delivery charge per order from `lib/delivery.ts`, shown at checkout and recalculated on the server. Products are Standard, Free in Kumasi or Custom minimum; areas can be in the "Kumasi core" free group; checkout never picks an area for the customer. Unknown fees are agreed and recorded by staff without altering payments. Batch imports: `node scripts/import-catalogue.mjs <folder>` (dry run), `--apply` after `npm run backup`; report under Products, Import review. Older products are matched to their spreadsheet row by exact name, description and price.
+
+## Delivery options and approved rates (owner, 2027-01-01)
+- Five product options: standard, free within Kumasi, free nationwide, custom fee, pickup only. A basket with any pickup-only item cannot be delivered.
+- Area and regional rates and delivery times come from the owner's `Buyyst-Delivery-and-Pickup.xlsx`, loaded by `scripts/set-delivery-areas.mjs`; staff edit them under Delivery and pickup.
+- Unlisted destinations pay the regional fee. A usual range (a guide, never a charge) shows only for an area staff leave without a fee.
+- Delivery times are shown only where an area has one recorded; none are made up. Pickup points are shown to customers (owner, 2027-01-01).
+- Choosing a region's "Other area" requires the area's name; it is checked at checkout and shown on the order.
+- An address is recipient, region, area (from the delivery list) and house or street (owner, 2027-01-01). Checkout uses that area.

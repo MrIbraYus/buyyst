@@ -13,7 +13,7 @@ import type { Permission } from "@/lib/roles";
 import { ENUMS, type Pickup, type Zone } from "@/lib/types";
 import * as catalogue from "./catalogue";
 import { filterZones } from "./queries";
-import { bannerSchema, categorySchema, faqSchema, newProductSchema, pickupSchema, productSchema, variantSchema, zoneSchema } from "./schemas";
+import { bannerSchema, categorySchema, faqSchema, newProductSchema, pickupSchema, productSchema, ratesSchema, variantSchema, zoneSchema } from "./schemas";
 
 /** Shows a staff change straight away. */
 async function fresh() {
@@ -128,6 +128,16 @@ export async function savePickup(id: string | null, values: unknown) {
 
 export async function saveZone(id: string | null, values: unknown) {
   return savePlace("delivery_zones", zoneSchema, id, values);
+}
+
+export async function saveDeliveryRates(values: unknown): Promise<Result> {
+  const { db, user } = await staff("settings.manage", "/admin/delivery");
+  const parsed = ratesSchema.safeParse(values);
+  if (!parsed.success) return invalid;
+  await db.collection("settings").doc("delivery").set(parsed.data);
+  await orders.audit(db, user.id, "delivery.rates", "settings", "delivery", parsed.data);
+  await fresh();
+  redirect("/admin/delivery");
 }
 
 /** Shows or hides every delivery area matching the search, or every pickup point. */

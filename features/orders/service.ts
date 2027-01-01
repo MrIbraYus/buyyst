@@ -2,7 +2,7 @@
 // which reads everything it needs first and retries if someone else changes it meanwhile.
 import type { DocumentReference, Firestore, Transaction } from "firebase-admin/firestore";
 import { priceOf } from "@/features/catalogue/product";
-import { quoteDelivery, type DeliveryLine } from "@/lib/delivery";
+import { isOtherArea, quoteDelivery, type DeliveryLine } from "@/lib/delivery";
 import { productIdOf } from "@/lib/ids";
 import { ENUMS, type Address, type FulfilmentStatus, type Notification, type Order, type OrderItem, type Pickup, type Product, type Profile, type Zone } from "@/lib/types";
 import { canMove } from "./status";
@@ -137,6 +137,8 @@ function attempt(db: Firestore, tx: Transaction, order: Order): PaymentRequest {
 export type OrderInput = {
   checkout_id: string; method: "delivery" | "pickup"; items: { variantId: string; quantity: number }[];
   address_id: string | null; zone_id: string | null; pickup_id: string | null;
+  /** Where the customer is, when they chose a region's "Other area". */
+  area_name?: string | null;
   /** What the checkout showed, so that a changed price is never charged unseen. */
   expected_total?: number;
 };
@@ -183,9 +185,12 @@ export async function placeOrder(db: Firestore, userId: string, input: OrderInpu
         zone = chosen!.data() as Zone;
         zoneId = chosen!.id;
       }
-      const { id, user_id, is_default, created_at, ...kept } = a!;
-      void id; void user_id; void is_default; void created_at;
-      address = { ...kept, area: zone?.name ?? null, estimated_period: zone?.estimated_period ?? null };
+      const { id, user_id, is_default, created_at, zone_id, ...kept } = a!;
+      void id; void user_id; void is_default; void created_at; void zone_id;
+      const named = input.area_name?.trim().slice(0, 80) ?? "";
+      const other = !!zone && isOtherArea(zone.name);
+      if (other && named.length < 2) refuse("enter the name of your area");
+      address = { ...kept, area: other ? `${named} (${zone!.name})` : zone?.name ?? null, estimated_period: zone?.estimated_period ?? null };
     } else {
       const k = await doc<Pickup>("pickup_locations", input.pickup_id);
       if (!k || !k.is_active) refuse("choose a pickup point");
@@ -211,6 +216,7 @@ export async function placeOrder(db: Firestore, userId: string, input: OrderInpu
       return { product_id: product.id, type: product.delivery_type ?? "standard", minimum: product.delivery_type === "custom" ? product.delivery_min_minor ?? null : null };
     });
     const quote = quoteDelivery(input.method, zone ?? null, lines satisfies DeliveryLine[]);
+    if (quote.reason === "pickup_only") refuse("something in your cart can only be collected, choose pickup");
     const total = subtotal + (quote.fee ?? 0);
     if (input.expected_total !== undefined && input.expected_total !== total) refuse("the price or delivery fee has changed, check the new total and pay again");
     const order: Order = {

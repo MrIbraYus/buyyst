@@ -62,3 +62,9 @@ Section numbers refer to `SPEC.md`.
 ## 2027-01-01: batch 3 and delivery
 - [x] Delivery types, one charge per order, admin delivery/product screens, import review, estimator and delivery page (type check, tests and build only)
 - [ ] Blocked: import of 130 products, 506 delivery settings and 8 areas (database daily limit); then check the screens with real data
+
+## Delivery rates and options (2027-01-01)
+- [x] Five delivery options, usual-fee ranges, approved rates (applied to the temporary database only)
+- [ ] Main database: run the batch 3 import, then `node scripts/set-delivery-areas.mjs <delivery workbook> --apply --show-pickups`
+- [x] Fees, delivery times and pickup points from the delivery workbook (temporary database)
+- [ ] Check checkout and staff delivery screens signed in

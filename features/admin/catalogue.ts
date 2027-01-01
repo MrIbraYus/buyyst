@@ -113,7 +113,7 @@ export async function editImage(db: Firestore, productId: string, imageId: strin
   });
 }
 
-export const BULK = { publish: "Publish", unpublish: "Unpublish", feature: "Add to featured", unfeature: "Remove from featured", archive: "Archive", delivery_standard: "Delivery: standard", delivery_free_kumasi: "Delivery: free in Kumasi", delivery_custom: "Delivery: custom minimum" } as const;
+export const BULK = { publish: "Publish", unpublish: "Unpublish", feature: "Add to featured", unfeature: "Remove from featured", archive: "Archive", delivery_standard: "Delivery: standard", delivery_free_kumasi: "Delivery: free in Kumasi", delivery_free_nationwide: "Delivery: free nationwide", delivery_custom: "Delivery: custom fee", delivery_pickup_only: "Delivery: pickup only" } as const;
 export type Bulk = keyof typeof BULK;
 
 export async function bulkProducts(db: Firestore, actorId: string, ids: string[], action: Bulk, minimum: number | null = null) {

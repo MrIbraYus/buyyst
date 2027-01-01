@@ -4,9 +4,12 @@ import { redirect } from "next/navigation";
 import type { z } from "zod";
 import type { Result } from "@/features/auth/result";
 import { requireUser } from "@/lib/auth";
+import { row } from "@/lib/db";
+import { isOtherArea } from "@/lib/delivery";
 import { sendEmailChange, signIn } from "@/lib/identity";
 import { docId } from "@/lib/ids";
 import { safeNext } from "@/lib/redirect";
+import type { Zone } from "@/lib/types";
 import { listAddresses } from "./queries";
 import { addressSchema, changeEmailSchema, profileSchema } from "./schemas";
 
@@ -55,10 +58,16 @@ async function writeAddress(userId: string, id: string | null, data: object | nu
 
 /** `id` is null for a new address. */
 export async function saveAddress(id: string | null, values: z.input<typeof addressSchema>, next?: string): Promise<Result> {
-  const { user } = await requireUser("/account/addresses");
+  const { db, user } = await requireUser("/account/addresses");
   const parsed = addressSchema.safeParse(values);
   if (!parsed.success || (id !== null && !docId.safeParse(id).success)) return INVALID;
-  await writeAddress(user.id, id, parsed.data, parsed.data.is_default);
+  const { zone_id, region } = parsed.data;
+  const zone = zone_id ? await row<Zone>(db, "delivery_zones", zone_id) : null;
+  if (zone_id && (!zone || !zone.is_active || zone.region !== region)) return { ok: false, message: "Choose your area again." };
+  const city = zone && !isOtherArea(zone.name) ? zone.name : parsed.data.city;
+  if (city.length < 2) return { ok: false, message: "Enter the name of your town or area." };
+  // Details the form no longer asks for are cleared, so nothing hidden is sent with an order.
+  await writeAddress(user.id, id, { ...parsed.data, city, ghana_post_gps: null, landmark: null, instructions: null }, parsed.data.is_default);
   redirect(safeNext(next, "/account/addresses"));
 }
 

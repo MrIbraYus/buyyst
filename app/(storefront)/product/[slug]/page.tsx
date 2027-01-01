@@ -27,7 +27,7 @@ export default async function ProductPage({ params }: PageProps<"/product/[slug]
   const product = await getProduct((await params).slug);
   if (!product) notFound();
   const category = product.category;
-  const [contact, related, { zones }] = await Promise.all([getBusiness(), category ? listProducts({ category: category.slug }, 5) : null, getFulfilment()]);
+  const [contact, related, { zones, rates }] = await Promise.all([getBusiness(), category ? listProducts({ category: category.slug }, 5) : null, getFulfilment()]);
   const session = await getSession();
   const wished = session ? (await wishlist(session.db, session.user.id)).includes(product.id) : false;
   const others = related?.products.filter((p) => p.id !== product.id).slice(0, 4) ?? [];
@@ -58,10 +58,10 @@ export default async function ProductPage({ params }: PageProps<"/product/[slug]
           {product.description && <section><h2 className="text-lg font-bold">Description</h2><p className="mt-2 whitespace-pre-line text-muted-foreground">{product.description}</p></section>}
           <section>
             <h2 className="text-lg font-bold">Delivery and pickup</h2>
-            <p className="mt-2 text-muted-foreground">Delivery across Ghana, or collection from a listed pickup point. We call you to arrange it.</p>
-            {product.free_delivery && <Badge variant="available" className="mt-2">Free Kumasi delivery</Badge>}
-            {zones.length > 0
-              ? <DeliveryEstimator areas={zones} line={{ type: product.delivery_type, minimum: product.delivery_min_minor }} />
+            <p className="mt-2 text-muted-foreground">{product.delivery_type === "pickup_only" ? "Collected from a pickup point. This item is not delivered." : "Delivery across Ghana, or collection from a listed pickup point. We call you to arrange it."}</p>
+            {product.delivery_badge && <Badge variant="available" className="mt-2">{product.delivery_badge}</Badge>}
+            {zones.length > 0 && product.delivery_type !== "pickup_only"
+              ? <DeliveryEstimator areas={zones} rates={rates} line={{ type: product.delivery_type, minimum: product.delivery_min_minor }} />
               : <Link href="/info/delivery" className="mt-2 inline-block py-2 font-semibold underline">Fees and pickup points</Link>}
           </section>
         </div>

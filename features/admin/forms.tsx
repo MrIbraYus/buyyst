@@ -3,8 +3,8 @@ import type { z } from "zod";
 import { Form, type Field } from "@/components/form";
 import { DELIVERY_CHOICES } from "@/lib/delivery";
 import { ENUMS } from "@/lib/types";
-import { saveFaq, savePickup, saveProduct, saveZone } from "./actions";
-import { faqSchema, pickupSchema, productSchema, zoneSchema } from "./schemas";
+import { saveDeliveryRates, saveFaq, savePickup, saveProduct, saveZone } from "./actions";
+import { faqSchema, pickupSchema, productSchema, ratesSchema, zoneSchema } from "./schemas";
 
 type Pickup = z.input<typeof pickupSchema>;
 type Zone = z.input<typeof zoneSchema>;
@@ -29,6 +29,14 @@ export function PickupForm({ id, values }: { id: string | null; values: Pickup }
 }
 export function ZoneForm({ id, values }: { id: string | null; values: Zone }) {
   return <Form schema={zoneSchema} fields={zoneFields} defaults={values} submit="Save delivery area" action={(v) => saveZone(id, v)} />;
+}
+type Rates = z.input<typeof ratesSchema>;
+const ratesFields: Field<Rates>[] = [
+  { name: "ashanti_from_minor", label: "Other Ashanti areas, from GH₵", optional: true }, { name: "ashanti_to_minor", label: "Other Ashanti areas, up to GH₵", optional: true },
+  { name: "other_from_minor", label: "Other regions, from GH₵", optional: true }, { name: "other_to_minor", label: "Other regions, up to GH₵", optional: true },
+];
+export function RatesForm({ values }: { values: Rates }) {
+  return <Form schema={ratesSchema} fields={ratesFields} defaults={values} submit="Save usual fees" action={saveDeliveryRates} />;
 }
 const faqFields: Field<FaqValues>[] = [
   { name: "topic", label: "Topic", hint: "Questions with the same topic are listed together." },

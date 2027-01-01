@@ -199,6 +199,19 @@ describe("delivery charges", () => {
     await expect(deliver(undefined, null)).rejects.toThrow(/delivery area/);
     expect(db.dump<Order>("orders")).toHaveLength(0);
   });
+  it("asks for the name of an unlisted area and keeps it on the order", async () => {
+    await area(true);
+    await db.collection("delivery_zones").doc("kw").update({ name: "Other area in Ashanti" });
+    await expect(deliver()).rejects.toThrow(/name of your area/);
+    const r = await shop.placeOrder(db, "ama", { checkout_id: crypto.randomUUID(), method: "delivery", pickup_id: null, address_id: "home", zone_id: "kw", area_name: " Denkyemuoso ", items: [{ variantId: SHOE, quantity: 1 }] });
+    expect(order(r.order_id).delivery_address).toMatchObject({ area: "Denkyemuoso (Other area in Ashanti)" });
+  });
+  it("will not deliver a pickup only item", async () => {
+    await area(true);
+    await db.collection("products").doc("shoe").update({ delivery_type: "pickup_only" });
+    await expect(deliver()).rejects.toThrow(/only be collected/);
+    expect(db.dump<Order>("orders")).toHaveLength(0);
+  });
   it("leaves an unknown fee to be agreed, and records it without touching the payment", async () => {
     await area(false);
     const r = await deliver(16000);

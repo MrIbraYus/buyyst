@@ -23,7 +23,7 @@ export default async function Addresses() {
         {data.map((a) => (
           <li key={a.id} className="rounded-card border bg-surface p-4">
             <p className="flex items-center gap-2 font-bold">{a.recipient_name}{a.is_default && <Badge variant="available">Default</Badge>}</p>
-            <p className="text-sm">{a.street}, {a.city}, {a.region}</p>
+            <p className="text-sm">{[a.street, a.city, a.region].filter(Boolean).join(", ")}</p>
             <p className="text-sm text-muted-foreground">{[a.ghana_post_gps, a.landmark].filter(Boolean).join(" · ")}</p>
             <div className="mt-3 flex flex-wrap items-start gap-2">
               <Button asChild variant="outline"><Link href={`/account/addresses/${a.id}`}>Edit</Link></Button>

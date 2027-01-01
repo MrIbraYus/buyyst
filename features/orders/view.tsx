@@ -14,7 +14,7 @@ export function Destination({ order }: { order: Destination }) {
   const to = order.method === "delivery" ? order.delivery_address : order.pickup_location;
   if (!to) return null;
   const lines = order.method === "delivery"
-    ? [to.recipient_name, [to.street, to.area, to.city, to.region].filter(Boolean).join(", "), to.ghana_post_gps, to.landmark && `Near ${to.landmark}`, to.instructions, to.estimated_period && `Estimated delivery: ${to.estimated_period}`]
+    ? [to.recipient_name, [to.street, to.area, to.area?.startsWith(to.city ?? "") ? null : to.city, to.region].filter(Boolean).join(", "), to.ghana_post_gps, to.landmark && `Near ${to.landmark}`, to.instructions, to.estimated_period && `Estimated delivery: ${to.estimated_period}`]
     : [to.name, to.address, to.opening_hours, to.contact_phone, to.instructions];
   return <address className="text-sm not-italic">{lines.filter(Boolean).map((line, i) => <span key={i} className="block">{line}</span>)}</address>;
 }

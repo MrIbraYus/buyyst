@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { HelpPanel, PageHero, RelatedPages, Route, SellerDetails, Tags } from "@/components/storefront/info";
+import { usualFee } from "@/lib/delivery";
 import { getBusiness, getFulfilment, getInfoPage } from "@/features/catalogue/queries";
 import { cedis } from "@/lib/format";
 
@@ -10,7 +11,7 @@ export async function generateMetadata({ params }: PageProps<"/info/[slug]">): P
 }
 
 async function Fulfilment() {
-  const [{ zones, pickups }, { coverage }] = await Promise.all([getFulfilment(), getBusiness()]);
+  const [{ zones, pickups, rates }, { coverage }] = await Promise.all([getFulfilment(), getBusiness()]);
   return (
     <>
       {coverage && <p className="mt-6 whitespace-pre-line text-muted-foreground">{coverage}</p>}
@@ -20,6 +21,7 @@ async function Fulfilment() {
           <p className="mt-1 text-sm text-muted-foreground">Choose your region to see the areas in it.</p>
           {[...new Set(zones.map((z) => z.region))].map((region) => {
             const areas = zones.filter((z) => z.region === region);
+            const usual = usualFee(region, rates);
             return (
               <details key={region} className="mt-2 rounded-control border bg-surface">
                 <summary className="cursor-pointer p-4 font-semibold">{region} <span className="font-normal text-muted-foreground">({areas.length} {areas.length === 1 ? "area" : "areas"})</span></summary>
@@ -27,7 +29,7 @@ async function Fulfilment() {
                   {areas.map((z) => (
                     <li key={z.id} className="flex justify-between gap-4 p-4 text-sm">
                       <span><strong>{z.name}</strong>{z.free_zone && <span className="block">Free delivery on items marked for it</span>}{z.estimated_period && <span className="block text-muted-foreground">{z.estimated_period}</span>}</span>
-                      <span className="shrink-0 font-semibold">{z.fee_minor === null ? "Fee arranged with you" : cedis(z.fee_minor)}</span>
+                      <span className="shrink-0 font-semibold">{z.fee_minor !== null ? cedis(z.fee_minor) : usual ? `Usually ${cedis(usual[0])} to ${cedis(usual[1])}` : "Fee arranged with you"}</span>
                     </li>
                   ))}
                 </ul>

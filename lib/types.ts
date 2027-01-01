@@ -27,6 +27,8 @@ export type Profile = {
 export type Address = {
   id: string; user_id: string; recipient_name: string; region: Region; city: string; street: string;
   ghana_post_gps: string | null; landmark: string | null; instructions: string | null; is_default: boolean; created_at: string;
+  /** The delivery area picked for this address. `city` holds its name, or what the customer typed for "Other area". */
+  zone_id?: string | null;
 };
 export type Category = { id: string; name: string; slug: string; icon_url: string | null; image_url: string | null; position: number; is_active: boolean; archived_at: string | null };
 export type ProductImage = { id: string; url: string; public_id: string; alt: string; position: number };

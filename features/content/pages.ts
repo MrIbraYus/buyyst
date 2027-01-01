@@ -52,7 +52,9 @@ export const INFO_PAGES: Record<string, InfoPage> = {
       { heading: "How the delivery fee is worked out", body: ["You pay at most one delivery fee for each order, however many items it holds. Collecting from a pickup point is free."], list: [
         "Most items are charged at the rate for your area.",
         "Large items can have a higher minimum fee. The higher of that and your area rate applies, once.",
-        "Items marked for free Kumasi delivery go free only when every item in the order is marked and your area is one of the listed free areas.",
+        "Items marked for free Kumasi delivery go free only when every item in the order is free in your area. Your area must be one of the listed free areas.",
+        "Items marked for free nationwide delivery carry no delivery fee of their own.",
+        "Items marked pickup only are collected from a pickup point and are not delivered.",
         "Items that are ready at different times can be sent separately under the same fee.",
       ] },
       { heading: "Changing your delivery address", body: ["Contact us before dispatch. After dispatch, a change depends on the courier and may cost extra. We will confirm any additional fee with you first."] },

@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Checkout", robots: { index: false } 
 
 export default async function Checkout() {
   const { db, user, profile } = await requireUser("/checkout");
-  const [{ zones, pickups }, addresses] = await Promise.all([
+  const [{ zones, pickups, rates }, addresses] = await Promise.all([
     getFulfilment(),
     listAddresses(db, user.id),
   ]);
@@ -30,7 +30,7 @@ export default async function Checkout() {
             alt_phone: profile.alt_phone ?? "", preferred_pickup_id: profile.preferred_pickup_id ?? "" }} />
         </Card>
       </details>
-      <CheckoutForm addresses={addresses} zones={zones} pickups={pickups} preferredPickup={profile.preferred_pickup_id} ready={ready} open={await paymentsOpen()} />
+      <CheckoutForm addresses={addresses} zones={zones} rates={rates} pickups={pickups} preferredPickup={profile.preferred_pickup_id} ready={ready} open={await paymentsOpen()} />
     </div>
   );
 }

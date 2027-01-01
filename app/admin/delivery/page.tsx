@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { MapPin, Truck } from "lucide-react";
 import Form from "next/form";
-import { PickupForm, ZoneForm } from "@/features/admin/forms";
+import { PickupForm, RatesForm, ZoneForm } from "@/features/admin/forms";
 import { showPlaces } from "@/features/admin/actions";
 import { Filters, PageHeader, Pager } from "@/features/admin/list";
 import { filterZones, paginate } from "@/features/admin/queries";
@@ -9,7 +9,7 @@ import { requirePermission } from "@/lib/auth";
 import { cedis, phoneLabel } from "@/lib/format";
 
 import { rows } from "@/lib/db";
-import { DELIVERY_REASON, DELIVERY_TYPES, quoteDelivery, type DeliveryType } from "@/lib/delivery";
+import { DELIVERY_REASON, DELIVERY_TYPES, quoteDelivery, type DeliveryRates, type DeliveryType } from "@/lib/delivery";
 import { ENUMS, type Pickup, type Zone } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 
@@ -29,9 +29,11 @@ function ShowHide({ kind, filters, count, shown, noun }: { kind: "areas" | "poin
 export default async function Delivery({ searchParams }: PageProps<"/admin/delivery">) {
   const params = await searchParams;
   const { db } = await requirePermission("settings.manage", "/admin/delivery");
-  const [pickupRows, zoneRows] = await Promise.all([
+  const [pickupRows, zoneRows, rates] = await Promise.all([
     rows<Pickup & { updated_at: string }>(db.collection("pickup_locations")), rows<Zone & { updated_at: string }>(db.collection("delivery_zones")),
+    db.collection("settings").doc("delivery").get().then((s) => (s.data() ?? {}) as DeliveryRates),
   ]);
+  const cedisText = (v?: number | null) => (v ? String(v / 100) : "");
   const pickups = pickupRows.sort((a, b) => a.name.localeCompare(b.name));
   const filters = Object.fromEntries((["q", "region", "shown"] as const).flatMap((k) => (typeof params[k] === "string" ? [[k, params[k] as string]] : [])));
   const zones = filterZones(zoneRows, filters);
@@ -65,6 +67,13 @@ export default async function Delivery({ searchParams }: PageProps<"/admin/deliv
       <section className="space-y-3">
         <h2 className={heading}><Truck aria-hidden className="size-5" />Delivery areas</h2>
         <p className="text-sm text-muted-foreground">A region with no areas can still be delivered to; checkout says the fee will be agreed with the customer.</p>
+        <details className={card}>
+          <summary className="cursor-pointer p-4 font-semibold">Usual fees for areas without a fixed fee</summary>
+          <div className="p-4 pt-0">
+            <p className="mb-3 text-sm text-muted-foreground">Customers see this range as a guide. It is not charged: agree the exact fee and record it on the order.</p>
+            <RatesForm key={JSON.stringify(rates)} values={{ ashanti_from_minor: cedisText(rates.ashanti_from_minor), ashanti_to_minor: cedisText(rates.ashanti_to_minor), other_from_minor: cedisText(rates.other_from_minor), other_to_minor: cedisText(rates.other_to_minor) }} />
+          </div>
+        </details>
         <details className={card} open={!!testArea}>
           <summary className="cursor-pointer p-4 font-semibold">Test a delivery fee</summary>
           <Form action="/admin/delivery" scroll={false} className="flex flex-wrap items-end gap-2 p-4 pt-0">

@@ -128,3 +128,11 @@ export const bannerSchema = z.object({
   ends_at: moment,
   is_active: z.coerce.boolean(),
 }).refine((b) => !b.starts_at || !b.ends_at || b.ends_at > b.starts_at, { path: ["ends_at"], message: "The end must be after the start" });
+
+export const ratesSchema = z.object({ ashanti_from_minor: amount, ashanti_to_minor: amount, other_from_minor: amount, other_to_minor: amount })
+  .superRefine((r, ctx) => {
+    for (const group of ["ashanti", "other"] as const) {
+      const from = r[`${group}_from_minor`], to = r[`${group}_to_minor`];
+      if ((from === null) !== (to === null) || (from !== null && to !== null && from > to)) ctx.addIssue({ code: "custom", path: [`${group}_to_minor`], message: "Enter both amounts, the higher one second, or leave both empty" });
+    }
+  });

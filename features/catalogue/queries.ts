@@ -3,7 +3,7 @@ import { cache } from "react";
 import { INFO_PAGES, UPDATED } from "@/features/content/pages";
 import { applyText, type PolicyText } from "@/features/content/text";
 import { publicBusiness, type BusinessSettings } from "@/lib/business";
-import { FREE_GROUP } from "@/lib/delivery";
+import { deliveryBadge, FREE_GROUP, isOtherArea, type DeliveryRates } from "@/lib/delivery";
 import { cacheByMark, catalogueMark, newMark } from "@/lib/catalogue-cache";
 import { rows } from "@/lib/db";
 import { firebase } from "@/lib/firebase";
@@ -17,8 +17,7 @@ export const PAGE_SIZE = 24;
 /** The product as shoppers may see it: how many are free to buy, not how many are in the storeroom. */
 const forShop = (p: Product, freeAreas: boolean) => ({
   ...p,
-  // Promised only while there is an area in which it is true.
-  free_delivery: freeAreas && p.delivery_type === "free_kumasi",
+  delivery_badge: deliveryBadge(p.delivery_type, freeAreas),
   product_images: [...p.product_images].sort((a, b) => a.position - b.position),
   product_variants: [...p.product_variants].sort((a, b) => a.position - b.position)
     .map(({ stock_on_hand, stock_reserved, low_stock_at, ...v }) => { void low_stock_at; return { ...v, stock_available: stock_on_hand - stock_reserved }; }),
@@ -123,10 +122,14 @@ export const getInfoPage = cache(async (slug: string) => {
 
 export async function getFulfilment() {
   const fb = firebase();
-  if (!fb) return { zones: [], pickups: [] };
-  const [zones, pickups] = await remember("fulfilment", () => Promise.all([rows<Zone>(fb.db.collection("delivery_zones")), rows<Pickup>(fb.db.collection("pickup_locations"))]));
+  if (!fb) return { zones: [], pickups: [], rates: {} as DeliveryRates };
+  const [zones, pickups, rates] = await remember("fulfilment", () => Promise.all([rows<Zone>(fb.db.collection("delivery_zones")), rows<Pickup>(fb.db.collection("pickup_locations")),
+    fb.db.collection("settings").doc("delivery").get().then((s) => (s.data() ?? {}) as DeliveryRates)]));
+  // "Other area" entries close their region's list.
+  const last = (z: Zone) => Number(isOtherArea(z.name));
   return {
-    zones: zones.filter((z) => z.is_active).sort((a, b) => a.region.localeCompare(b.region) || a.name.localeCompare(b.name)),
+    rates,
+    zones: zones.filter((z) => z.is_active).sort((a, b) => a.region.localeCompare(b.region) || last(a) - last(b) || a.name.localeCompare(b.name)),
     pickups: pickups.filter((p) => p.is_active).sort((a, b) => a.name.localeCompare(b.name)),
   };
 }

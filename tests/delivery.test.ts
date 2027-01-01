@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { quoteDelivery, type DeliveryLine } from "../lib/delivery";
+import { deliveryBadge, quoteDelivery, usualFee, type DeliveryLine } from "../lib/delivery";
 
 const kwadaso = { fee_minor: 1500, free_zone: "Kumasi core" };
 const ejisu = { fee_minor: 3500, free_zone: null };
@@ -21,5 +21,30 @@ describe("one delivery charge per order", () => {
   it("never calls an unknown fee free", () => {
     expect(quoteDelivery("delivery", null, [free])).toEqual({ fee: null, reason: "agreed", minimum: null });
     expect(quoteDelivery("delivery", { fee_minor: null, free_zone: null }, [custom(4000)])).toEqual({ fee: null, reason: "agreed", minimum: 4000 });
+  });
+});
+
+describe("free nationwide and pickup only", () => {
+  const nationwide: DeliveryLine = { type: "free_nationwide" }, collect: DeliveryLine = { type: "pickup_only" };
+  it("charges nothing anywhere when every item is free nationwide", () => {
+    expect(fee(ejisu, [nationwide])).toBe(0);
+    expect(fee(null, [nationwide])).toBe(0);
+    expect(fee(kwadaso, [nationwide, free])).toBe(0);
+    expect(fee(ejisu, [nationwide, free])).toBe(3500);
+    expect(fee(kwadaso, [nationwide, standard])).toBe(1500);
+  });
+  it("never delivers a pickup only item", () => {
+    expect(quoteDelivery("delivery", kwadaso, [standard, collect])).toEqual({ fee: null, reason: "pickup_only", minimum: null });
+    expect(quoteDelivery("pickup", null, [collect]).fee).toBe(0);
+  });
+  it("gives a usual range only where both amounts are set, never below a large item's fee", () => {
+    const rates = { ashanti_from_minor: 4000, ashanti_to_minor: 5500 };
+    expect(usualFee("Ashanti", rates)).toEqual([4000, 5500]);
+    expect(usualFee("Ashanti", rates, 8500)).toEqual([8500, 8500]);
+    expect(usualFee("Volta", rates)).toBeNull();
+  });
+  it("promises Kumasi delivery only while a free area is on show", () => {
+    expect(deliveryBadge("free_kumasi", false)).toBeNull();
+    expect(deliveryBadge("free_nationwide", false)).toBe("Free nationwide delivery");
   });
 });

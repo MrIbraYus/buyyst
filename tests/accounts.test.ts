@@ -29,8 +29,8 @@ describe("account details", () => {
   it("turns empty optional fields into nothing", () => {
     expect(profileSchema.parse({ full_name: "Ama", phone: "0240832129", whatsapp: "", alt_phone: "", preferred_pickup_id: "" }))
       .toMatchObject({ whatsapp: null, alt_phone: null, preferred_pickup_id: null });
-    const address = { recipient_name: "Ama", region: "Ashanti", city: "Kumasi", street: "1 High St", ghana_post_gps: "", landmark: "", instructions: "", is_default: false };
-    expect(addressSchema.parse(address)).toMatchObject({ ghana_post_gps: null, landmark: null });
+    const address = { recipient_name: "Ama", region: "Ashanti", zone_id: "", city: "Kumasi", street: "1 High St", is_default: false };
+    expect(addressSchema.parse(address)).toMatchObject({ zone_id: null });
     expect(addressSchema.safeParse({ ...address, region: "Atlantis" }).success).toBe(false);
   });
 });

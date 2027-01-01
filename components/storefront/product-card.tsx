@@ -35,7 +35,7 @@ export function ProductCard({ product, sizes = GRID, eager }: { product: Product
         {cedis(lowest)}
         {!varies && base.was && <s className="text-xs font-medium text-muted-foreground"><span className="sr-only">Was </span>{cedis(base.was)}</s>}
       </p>
-      {product.free_delivery && <Badge variant="available" className="mt-1">Free Kumasi delivery</Badge>}
+      {product.delivery_badge && <Badge variant="available" className="mt-1">{product.delivery_badge}</Badge>}
     </Link>
   );
 }
